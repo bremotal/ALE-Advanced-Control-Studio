@@ -1,4 +1,4 @@
-ï»¿using ALE.ACS.Application.Interfaces;
+using ALE.ACS.Application.Interfaces;
 using ALE.ACS.Application.Projects;
 using ALE.ACS.Presentation.Services.Dialogs;
 using ALE.ACS.Presentation.Services.Documents;
@@ -6,6 +6,7 @@ using ALE.ACS.Presentation.Services.Explorer;
 using ALE.ACS.Presentation.Services.Session;
 using ALE.ACS.Presentation.Shell.Dialogs.Projects;
 using ALE.ACS.Presentation.ViewModels;
+using ALE.ACS.Presentation.ViewModels.Sidebar;
 using ALE.ACS.Presentation.ViewModels.Projects;
 using ALE.ACS.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,13 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ALE.ACS.Presentation.DependencyInjection;
 
 /// <summary>
-/// Registra os serviÃ§os da camada de apresentaÃ§Ã£o.
+/// Registra os serviços da camada de apresentação.
 /// </summary>
 public static class PresentationServiceCollectionExtensions
 {
     public static IServiceCollection AddPresentation(this IServiceCollection services)
     {
-        // ServiÃ§os da Presentation
+        // Serviços da Presentation
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IProjectSession, ProjectSession>();
         services.AddSingleton<DocumentService>();
@@ -28,7 +29,7 @@ public static class PresentationServiceCollectionExtensions
         services.AddSingleton<IProjectExplorerService, ProjectExplorerService>();
         services.AddSingleton<ALE.ACS.Presentation.Services.Projects.IProjectService, ALE.ACS.Presentation.Services.Projects.ProjectService>();
 
-        // ServiÃ§os da Application
+        // Serviços da Application
         services.AddSingleton<ALE.ACS.Application.Interfaces.IProjectService, ALE.ACS.Application.Projects.ProjectService>();
 
         // ViewModels
@@ -40,6 +41,10 @@ public static class PresentationServiceCollectionExtensions
         // Views
         services.AddSingleton<MainWindow>();
         services.AddTransient<NewProjectDialog>();
+
+        // ===== UI-007 - Redesign TIA Portal =====
+        services.AddSingleton<SolutionExplorerViewModel>();
+        // ===== Fim do patch UI-007 =====
 
         return services;
     }

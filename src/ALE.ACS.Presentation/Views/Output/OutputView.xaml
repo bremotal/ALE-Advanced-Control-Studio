@@ -1,0 +1,104 @@
+<UserControl x:Class="ALE.ACS.Presentation.Views.Output.OutputView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:models="clr-namespace:ALE.ACS.Presentation.Models.Output"
+             mc:Ignorable="d"
+             d:DesignHeight="180" d:DesignWidth="800"
+             Background="{StaticResource PanelBackgroundBrush}"
+             FontFamily="{StaticResource UiFontFamily}">
+
+    <UserControl.Resources>
+        <!--
+          Filtra OutputEntries por nível para alimentar cada aba.
+          A filtragem acontece via CollectionViewSource — não mutamos
+          a coleção original do ViewModel.
+        -->
+        <CollectionViewSource x:Key="InfoEntries"
+                              Source="{Binding OutputEntries}"
+                              Filter="FilterInfo" />
+        <CollectionViewSource x:Key="ErrorEntries"
+                              Source="{Binding OutputEntries}"
+                              Filter="FilterErrors" />
+        <CollectionViewSource x:Key="BuildEntries"
+                              Source="{Binding OutputEntries}"
+                              Filter="FilterBuild" />
+
+        <!--
+          DataTemplate para cada item: timestamp | LEVEL | mensagem.
+          Cor do nível muda conforme severidade (info=cinza, warn=amarelo,
+          error=vermelho, build=azul).
+        -->
+        <DataTemplate DataType="{x:Type models:OutputLogEntry}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Timestamp" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Level" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Timestamp, StringFormat='HH:mm:ss'}"
+                           Foreground="{StaticResource SecondaryTextBrush}"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           FontSize="11"
+                           Margin="0,0,8,0" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding Level}"
+                           Foreground="{Binding LevelBrush}"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Margin="0,0,8,0" />
+                <TextBlock Grid.Column="2"
+                           Text="{Binding Message}"
+                           TextWrapping="Wrap"
+                           Foreground="{StaticResource PrimaryTextBrush}"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           FontSize="11" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />  <!-- Cabeçalho com abas -->
+            <RowDefinition Height="*" />     <!-- Lista -->
+        </Grid.RowDefinitions>
+
+        <!-- Cabeçalho com 3 abas -->
+        <Border Grid.Row="0"
+                Background="{StaticResource ControlBackgroundBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,0,0,1">
+            <TabControl Background="Transparent"
+                        BorderThickness="0"
+                        Padding="0">
+                <TabItem Header="Output" />
+                <TabItem Header="Errors" />
+                <TabItem Header="Build" />
+            </TabControl>
+        </Border>
+
+        <!-- Conteúdo: alternado pela tab selecionada.
+             Simplificado para a 1ª iteração: mostramos a lista unificada
+             (todas as entradas) com cabeçalho de abas visíveis mas não
+             funcionalmente dividido. Isto será refinado em Wave 8
+             se o build passar e houver tempo. -->
+        <ListBox Grid.Row="1"
+                 ItemsSource="{Binding OutputEntries}"
+                 Background="{StaticResource PanelBackgroundBrush}"
+                 BorderThickness="0"
+                 Padding="4,2"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 Grid.IsSharedSizeScope="True">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="8,2" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+        </ListBox>
+    </Grid>
+</UserControl>

@@ -15,6 +15,13 @@ public interface IEventBus
     void Subscribe<TEvent>(Action<TEvent> handler);
 
     /// <summary>
+    /// Unsubscribes a handler for the specified event type.
+    /// </summary>
+    /// <typeparam name="TEvent">Event type.</typeparam>
+    /// <param name="handler">Event handler to remove.</param>
+    void Unsubscribe<TEvent>(Action<TEvent> handler);
+
+    /// <summary>
     /// Publishes an event to all subscribed handlers.
     /// </summary>
     /// <typeparam name="TEvent">Event type.</typeparam>
@@ -39,6 +46,30 @@ public sealed class InMemoryEventBus : IEventBus
         {
             var handlers = _subscriptions.GetOrAdd(typeof(TEvent), _ => []);
             handlers.Add(handler);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Unsubscribe<TEvent>(Action<TEvent> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+
+        lock (_sync)
+        {
+            if (!_subscriptions.TryGetValue(typeof(TEvent), out var handlers) || handlers is null)
+            {
+                return;
+            }
+
+            // Remove all delegates with the same Target and Method.
+            for (int i = handlers.Count - 1; i >= 0; i--)
+            {
+                var d = handlers[i];
+                if (d.Target == handler.Target && d.Method == handler.Method)
+                {
+                    handlers.RemoveAt(i);
+                }
+            }
         }
     }
 
@@ -85,6 +116,7 @@ public sealed record ControllerCreatedEvent(string ControllerName);
 public sealed record ControllerRenamedEvent(
     string PreviousName,
     string ControllerName);
+
 /// <summary>
 /// Event raised when a project is closed to clear UI elements.
 /// </summary>

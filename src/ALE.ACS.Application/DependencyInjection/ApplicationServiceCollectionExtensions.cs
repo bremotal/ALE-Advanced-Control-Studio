@@ -1,7 +1,11 @@
-Ôªøusing ALE.ACS.Application.Controllers;
+using ALE.ACS.Application.Controllers;
 using ALE.ACS.Application.DigitalTwin;
 using ALE.ACS.Application.EventBus;
 using ALE.ACS.Application.Interfaces;
+using ALE.ACS.Application.Enterprises;
+using ALE.ACS.Application.Tests;
+using ALE.ACS.Application.Variables;
+
 using ALE.ACS.Application.Models;
 using ALE.ACS.Application.Projects;
 using ALE.ACS.Engine.Core.Common.Events;
@@ -10,16 +14,16 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ALE.ACS.Application.DependencyInjection;
 
 /// <summary>
-/// Registra os servi√ßos da camada Application.
+/// Registra os serviÁos da camada Application.
 /// </summary>
 /// <remarks>
-/// Integra√ß√£o CORE (Bloco E):
+/// IntegraÁ„o CORE (Bloco E):
 /// <list type="bullet">
 ///   <item><description>Registra o <see cref="EventBus"/> do Core.Common.Events como
-///     singleton, tornando-o dispon√≠vel para m√≥dulos que queiram programar contra
+///     singleton, tornando-o disponÌvel para mÛdulos que queiram programar contra
 ///     a interface Core (IEvent/IEventHandler&lt;T&gt;). O <see cref="IEventBus"/>
 ///     da Application (thread-safe, baseado em Action&lt;T&gt;) permanece como o
-///     barramento prim√°rio para os servi√ßos existentes.</description></item>
+///     barramento prim·rio para os serviÁos existentes.</description></item>
 ///   <item><description>Registra o <see cref="IDigitalTwinService"/> que usa a
 ///     <c>SimulationEngine</c> real (Bloco D) para simular controladores contra
 ///     modelos de processo.</description></item>
@@ -33,17 +37,24 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<IEventBus, InMemoryEventBus>();
 
         // EventBus do Core.Common.Events (interface IEvent/IEventHandler<T>)
-        // ‚Äî dispon√≠vel para m√≥dulos CORE, cumprindo CORE-008 de forma n√£o-destrutiva.
+        // ó disponÌvel para mÛdulos CORE, cumprindo CORE-008 de forma n„o-destrutiva.
         services.AddSingleton<ALE.ACS.Engine.Core.Common.Events.EventBus>();
         
 
-        // Servi√ßos de dom√≠nio (todos operam sobre o projeto ativo)
+        // ServiÁos de domÌnio (todos operam sobre o projeto ativo)
         services.AddSingleton<IProjectService, ProjectService>();
         services.AddSingleton<IControllerService, ControllerService>();
         services.AddSingleton<IModelService, ModelService>();
 
         // Digital Twin (Bloco E4)
         services.AddSingleton<IDigitalTwinService, DigitalTwinService>();
+
+        // ===== UI-007 - Redesign TIA Portal =====
+        services.AddSingleton<IEventBus, InMemoryEventBus>();
+        services.AddSingleton<IEnterpriseService, EnterpriseService>();
+        services.AddSingleton<ITestService, TestService>();
+        services.AddSingleton<IVariableService, VariableService>();
+        // ===== Fim do patch UI-007 =====
 
         return services;
     }
