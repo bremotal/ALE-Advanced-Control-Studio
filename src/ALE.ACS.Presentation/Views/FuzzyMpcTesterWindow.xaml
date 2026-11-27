@@ -1,0 +1,397 @@
+<Window x:Class="ALE.ACS.Presentation.Views.FuzzyMpcTesterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ALE.ACS - Tester 5 Motores (FuzzyPLC + Engine Real)" Height="840" Width="1300"
+        MinHeight="600" MinWidth="900" WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize" Background="#F5F5F5" Language="pt-BR">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Resources/FuzzyMpcTesterTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="56"/>
+            <RowDefinition Height="2"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Background="#FFFFFF">
+            <Grid Margin="12,0,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#E8640C">
+                    <TextBlock Text="AE" Foreground="White" FontSize="18" FontWeight="Bold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Border Grid.Column="1" Width="1" Height="30" Background="#CCCCCC" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="2,0,16,0">
+                    <TextBlock Text="ALE.ACS - TESTER 5 MOTORES" Style="{StaticResource HeaderTitle}"/>
+                    <TextBlock Text="FuzzyPLC UI + Engine real (MPC/PID/Fuzzy/Combinacoes)" Style="{StaticResource HeaderSub}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="Motor:" Foreground="#000000" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="11"/>
+                    <ComboBox Width="160" Margin="0,0,8,0"
+                              ItemsSource="{Binding Motors}"
+                              SelectedItem="{Binding Project.SelectedMotor}"
+                              SelectionChanged="Motor_SelectionChanged"/>
+                    <ComboBox Width="150" Margin="0,0,8,0"
+                              ItemsSource="{Binding Strategies}"
+                              SelectedItem="{Binding Project.Motor.Strategy}"
+                              Visibility="{Binding IsCombination, Converter={StaticResource BoolToVis}}"/>
+                    <Button Content="Carregar Exemplo" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnLoadExample_Click"/>
+                    <Button Content="+ Variavel" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnAddVar_Click"/>
+                    <Button Content="CALCULAR" Style="{StaticResource BtnPrimary}" Margin="8,0,4,0" FontSize="13" Padding="18,9" Click="BtnCalculate_Click"/>
+                </StackPanel>
+                <TextBlock Grid.Column="4" Text="{Binding MotorName}" FontFamily="Consolas" FontSize="12" Foreground="#000000" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#E8640C" Offset="0"/>
+                    <GradientStop Color="#C45500" Offset="0.4"/>
+                    <GradientStop Color="#F5F5F5" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
+
+        <!-- TABS -->
+        <TabControl Grid.Row="2">
+
+            <!-- ABA 1: Configuracao -->
+            <TabItem Header="1. Configuracao">
+                <Grid Margin="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                                <TextBlock Text="VARIAVEIS DO PROCESSO" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock FontSize="11" Foreground="#333333" TextWrapping="Wrap">Marque uma como PRINCIPAL (controlada pelo motor). Demais sao auxiliares.</TextBlock>
+                            </StackPanel>
+                            <ListBox Grid.Row="1" Margin="0,0,0,10" ItemsSource="{Binding Project.Variables}" SelectedItem="{Binding SelectedVar}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,2">
+                                            <TextBlock FontWeight="SemiBold" FontSize="13">
+                                                <TextBlock.Text><MultiBinding StringFormat="{}{0}  ({1})"><Binding Path="Name"/><Binding Path="Unit"/></MultiBinding></TextBlock.Text>
+                                            </TextBlock>
+                                            <TextBlock FontSize="10" Foreground="#444444">
+                                                <TextBlock.Text><MultiBinding StringFormat="{}[{0}-{1}] Ideal={2} peso={3}"><Binding Path="Min"/><Binding Path="Max"/><Binding Path="Ideal"/><Binding Path="Weight"/></MultiBinding></TextBlock.Text>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding RoleLabel}" FontSize="10" Foreground="#E8640C"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal">
+                                <Button Content="+ Adicionar" Style="{StaticResource BtnPrimary}" FontSize="11" Padding="10,6" Margin="0,0,6,0" Click="BtnAddVar_Click"/>
+                                <Button Content="Remover" Style="{StaticResource BtnGhost}" FontSize="11" Padding="10,6" Click="BtnRemoveVar_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel DataContext="{Binding SelectedVar}" Margin="0,0,16,0">
+                                <TextBlock Text="EDITAR VARIAVEL" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Nome da Variavel" Style="{StaticResource Label}"/>
+                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Unidade" Style="{StaticResource Label}"/>
+                                        <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="FAIXAS DE OPERACAO" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Minimo" Style="{StaticResource Label}"/><TextBox Text="{Binding Min, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Ideal / Setpoint" Style="{StaticResource Label}"/><TextBox Text="{Binding Ideal, UpdateSourceTrigger=LostFocus}" Background="#FFF4E5" BorderBrush="#E8640C"/></StackPanel>
+                                    <StackPanel Grid.Column="4"><TextBlock Text="Maximo" Style="{StaticResource Label}"/><TextBox Text="{Binding Max, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                                <TextBlock Text="PESO (supervisor fuzzy)" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Peso" Style="{StaticResource Label}"/><TextBox Text="{Binding Weight, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Papel" Style="{StaticResource Label}"/>
+                                        <Button Content="Definir como PRINCIPAL" Style="{StaticResource BtnGhost}" FontSize="10" Padding="8,4" Click="BtnSetMain_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ABA 2: Parametros do Motor -->
+            <TabItem Header="2. Parametros do Motor">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="14">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="COMUM" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Setpoint: valor-alvo que o controlador tenta manter o PV. DEVE estar dentro de [Min, Max] da variavel principal.
+                                        Se estiver fora, o motor usa o Ideal automaticamente (e mostra aviso nas mensagens).
+                                        <LineBreak/>Scan (s): intervalo de execucao do controlador. Processos lentos (temperatura): 1-10s. Rapidos (vazao): 0,1-1s.
+                                        <LineBreak/>N pontos: quantos pontos da faixa de PV serao calculados. 51 visualiza bem; 11-21 basta para PLC.
+                                    </TextBlock>
+                                </Border>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Setpoint" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Project.Setpoint, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Grid.Column="3" Text="Scan (s)" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="4" Text="{Binding Project.Motor.ScanSec, UpdateSourceTrigger=LostFocus}"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="N pontos curva" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Project.Motor.CurveN, UpdateSourceTrigger=LostFocus}" Width="100" HorizontalAlignment="Left"/>
+                                </Grid>
+                                <CheckBox Content="Estender curva 10% alem de Min/Max (mostra saturacao fora da faixa: zonas ABAIXO_MIN / ACIMA_MAX)"
+                                          IsChecked="{Binding Project.Motor.ExtendCurve}" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                                Visibility="{Binding IsMpcFamily, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="MPC - Horizontes e Pesos" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Hp (Prediction): passos a frente que o MPC prevê o PV. Regra: Hp × Scan ≈ 3 a 5x a constante de tempo do processo.
+                                        <LineBreak/>Hu (Control): passos que o MPC pode mover a MV. Sempre Hu ≤ Hp. Hu maior = MV mais agressiva.
+                                        <LineBreak/>Q (Output weight): peso do erro. Q alto = persegue o SP mais forte. Típico: 1,0.
+                                        <LineBreak/>R (Input weight): peso da variação da MV. R alto = MV suave. Típico: 0,1 a 1,0. Aumente se a MV oscilar.
+                                    </TextBlock>
+                                </Border>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Prediction Hp" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.PredictionHorizon, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Control Hu" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.ControlHorizon, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="4"><TextBlock Text="Output Q" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutputWeight, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="6"><TextBlock Text="Input R" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.InputWeight, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="8">
+                                        <TextBlock Text="Acao" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Project.Motor.Action}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="PROCESS MODEL (FOPDT)" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Ganho K: ganho estatico do processo. Quanto o PV muda por unidade de MV. Identificacao: aplique um degrau de MV e meça ΔPV/ΔMV.
+                                        <LineBreak/>Tau: constante de tempo (s). Quanto o PV leva para chegar a 63% da resposta final apos um degrau.
+                                        <LineBreak/>Acao: Direta = MV sobe quando PV abaixo do SP (aquecimento, recheio). Reversa = MV sobe quando PV acima do SP (resfriamento, dreno).
+                                    </TextBlock>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Ganho K" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.ProcessGain, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Tau (s)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.ProcessTau, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                                Visibility="{Binding IsPidFamily, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="PID - Ganhos ISA" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Kp" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.Kp, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Ti (s)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.Ti, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="4"><TextBlock Text="Td (s)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.Td, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="6"><TextBlock Text="N (filtro deriv)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.N, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="OutMin" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMin, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="OutMax" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMax, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                                Visibility="{Binding IsFuzzyPuro, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="FUZZY MAMDANI (auto-gerado)" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock FontSize="11" Foreground="#444444" TextWrapping="Wrap">O motor Fuzzy puro usa 3 termos triangulares no erro (Negativo/Zero/Positivo) via FuzzyGainScheduler (Sugeno auto-contido). A saida Sugeno [-1,0,+1] e mapeada para a faixa de MV [OutMin, OutMax]. A curva gerada e erro->MV.</TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                                Visibility="{Binding IsCombination, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="CAMADA FUZZY (combinacao)" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Estrategia" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Strategies}" SelectedItem="{Binding Project.Motor.Strategy}"/>
+                                    <TextBlock Grid.Column="3" Text="Fuzzy Gain" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="4" Text="{Binding Project.Motor.FuzzyGain, UpdateSourceTrigger=LostFocus}"/>
+                                </Grid>
+                                <TextBlock FontSize="10" Foreground="#333333" TextWrapping="Wrap">Estrategias: Adaptive (ajusta erro/Kp), Supervisory (escala saida), Hybridized (ajusta SP), FeedForward (soma termo), GainScheduling (Kp/Ti dinamicos), Selector (bang-bang).</TextBlock>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,8,0,0" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Fuzzy Gain: quanto o fuzzy influencia o motor base. 1.0 = 100%. 0.5 = metade do efeito.
+                                        <LineBreak/>Supervisory: MV_final = MV_motor x (1 + ajuste). Fuzzy escala a saida do motor.
+                                        <LineBreak/>Adaptive: fuzzy ajusta o erro que o MPC ve (muda a agressividade).
+                                        <LineBreak/>Hybridized: fuzzy ajusta o SP alimentado ao motor (SP_eff = SP + ajuste).
+                                        <LineBreak/>FeedForward: fuzzy soma termo a MV (MV = MV_motor + ff). Tipico de PID+Fuzzy.
+                                        <LineBreak/>GainScheduling: fuzzy ajusta Kp/Ti do PID dinamicamente. Tipico de PID+Fuzzy.
+                                        <LineBreak/>Selector: fuzzy escolhe entre motor e bang-bang (min/max) conforme o erro.
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ABA 3: Resultados -->
+            <TabItem Header="3. Resultados">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource AccentCard}" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Status: " Foreground="#444444" FontSize="12"/>
+                            <TextBlock Text="{Binding Status}" Foreground="#E8640C" FontSize="12" FontWeight="Bold"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="MENSAGENS DO MOTOR" Style="{StaticResource SectionTitle}"/>
+                            <ListBox ItemsSource="{Binding Messages}" Height="100" FontFamily="Consolas" FontSize="10"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="CURVA PRINCIPAL - PV vs MV" Style="{StaticResource SectionTitle}"/>
+                            <DataGrid Grid.Row="1" ItemsSource="{Binding MainCurve}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Pt" Binding="{Binding Index}" Width="45"/>
+                                    <DataGridTextColumn Header="PV" Binding="{Binding Pv, StringFormat=F3}" Width="*"/>
+                                    <DataGridTextColumn Header="MV" Binding="{Binding Mv, StringFormat=F3}" Width="*"/>
+                                    <DataGridTextColumn Header="Zona" Binding="{Binding Zone}" Width="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ABA 4: Linearizadores -->
+            <TabItem Header="4. Linearizadores">
+                <Grid Margin="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="LINEARIZADORES" Style="{StaticResource SectionTitle}"/>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding Linearizers}" SelectedItem="{Binding SelectedLin}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <Border CornerRadius="3" Padding="4,1" Margin="0,0,5,0" Background="#E0E0E0">
+                                                    <TextBlock Text="{Binding TypeLabel}" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Count, StringFormat='{}{0} pts'}" FontSize="10" Foreground="#444444" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding SelectedLin.Name, StringFormat='Linearizador: {0}'}" Style="{StaticResource SectionTitle}" FontSize="13"/>
+                            <Border Grid.Row="1" Style="{StaticResource AccentCard}" Margin="0,0,0,10">
+                                <TextBlock Text="{Binding SelectedLin.Notes}" FontFamily="Consolas" FontSize="11" Foreground="#E8640C" TextWrapping="Wrap"/>
+                            </Border>
+                            <DataGrid Grid.Row="2" ItemsSource="{Binding LinRows}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Pt" Binding="{Binding Pt}" Width="50"/>
+                                    <DataGridTextColumn Header="Entrada" Binding="{Binding Input, StringFormat=F3}" Width="*"/>
+                                    <DataGridTextColumn Header="Saida" Binding="{Binding Output, StringFormat=F3}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ABA 5: Exportar -->
+            <TabItem Header="5. Exportar">
+                <Grid Margin="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="EXPORTAR CSV" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#444444" Margin="0,0,0,14">CSV com separador ; e decimal , (padrao BR). A curva principal e salva no caminho escolhido; os linearizadores vao para a subpasta csv/ ao lado.</TextBlock>
+                            <Button Content="Exportar CSV (Curva + Linearizadores)" Style="{StaticResource BtnPrimary}" Margin="0,0,0,8" HorizontalAlignment="Stretch" Click="BtnExportCsv_Click"/>
+                            <Separator Margin="0,8"/>
+                            <TextBlock Text="FLUXO:" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="1. Configurar variaveis" FontSize="11" Foreground="#4CAF50" Margin="0,2"/>
+                            <TextBlock Text="2. Selecionar motor + estrategia" FontSize="11" Foreground="#4CAF50" Margin="0,2"/>
+                            <TextBlock Text="3. Ajustar parametros do motor" FontSize="11" Foreground="#FFC107" Margin="0,2"/>
+                            <TextBlock Text="4. CALCULAR" FontSize="11" Foreground="#FFC107" Margin="0,2"/>
+                            <TextBlock Text="5. Validar curva + linearizadores" FontSize="11" Foreground="#E8640C" Margin="0,2"/>
+                            <TextBlock Text="6. Exportar CSV" FontSize="11" Foreground="#E8640C" Margin="0,2"/>
+                            <TextBlock Text="7. Importar no PLC" FontSize="11" Foreground="#E8640C" Margin="0,2"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="STATUS" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="{Binding Status}" FontSize="12" Foreground="#000000" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                            <Separator Margin="0,0,0,14"/>
+                            <TextBlock Text="RESUMO DO PROJETO" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock FontSize="11" Foreground="#444444" Margin="0,2">
+                                <TextBlock.Text><MultiBinding StringFormat="Projeto: {0}"><Binding Path="Project.Name"/></MultiBinding></TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#444444" Margin="0,2">
+                                <TextBlock.Text><MultiBinding StringFormat="Motor: {0}"><Binding Path="MotorName"/></MultiBinding></TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#444444" Margin="0,2">
+                                <TextBlock.Text><MultiBinding StringFormat="Variaveis: {0}"><Binding Path="Project.Variables.Count"/></MultiBinding></TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#444444" Margin="0,2">
+                                <TextBlock.Text><MultiBinding StringFormat="Linearizadores: {0}"><Binding Path="Linearizers.Count"/></MultiBinding></TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#444444" Margin="0,2">
+                                <TextBlock.Text><MultiBinding StringFormat="Pontos da curva: {0}"><Binding Path="MainCurve.Count"/></MultiBinding></TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

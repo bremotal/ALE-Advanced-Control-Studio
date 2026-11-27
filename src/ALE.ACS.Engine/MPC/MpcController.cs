@@ -14,8 +14,9 @@ public sealed class MpcController : ControllerBase
     private readonly MpcSpec _spec;
     private readonly QpSolver _qp = new();
     private readonly Matrix? _S;
-    private readonly Matrix? _H;
+    private Matrix? _H;
     private readonly double[]? _uPrev;
+    private double _outputWeight;
 
     public MpcController(MpcSpec spec)
     {
@@ -35,6 +36,7 @@ public sealed class MpcController : ControllerBase
         for (int i = 0; i < Hu; i++)
             _H[i, i] += 2.0 * (spec.InputWeight + spec.InputRateWeight);
         _uPrev = new double[Hu];
+        _outputWeight = spec.OutputWeight;
     }
 
     public MpcSpec Spec => _spec;
@@ -68,7 +70,7 @@ public sealed class MpcController : ControllerBase
             double s = 0;
             for (int i = 0; i < _spec.PredictionHorizon; i++)
                 s += _S![i, j] * err[i];
-            g[j] = -2.0 * _spec.OutputWeight * s;
+            g[j] = -2.0 * _outputWeight * s;
         }
 
         // Limites de Δu: InputMin/Max - u_prev (para converter em restrição de Δu)
@@ -105,5 +107,19 @@ public sealed class MpcController : ControllerBase
                 $"SP={sp:F3} PV={pv:F3} MV={u:F3} Δu={du[0]:F4} obj={sol.Objective:F4} opt={sol.Optimal}",
                 DateTime.UtcNow)],
             TimeSpan.Zero, true);
+    }
+
+    /// <summary>
+    /// Updates QP weights at runtime and recomputes the Hessian.
+    /// Preserves control history. Used by combination controllers.
+    /// </summary>
+    public void UpdateWeights(double outputWeight, double inputWeight, double inputRateWeight)
+    {
+        _outputWeight = outputWeight;
+        var StS = _S!.Transpose().Multiply(_S);
+        _H = StS.Scale(2.0 * outputWeight);
+        var Hu = _spec.ControlHorizon;
+        for (int i = 0; i < Hu; i++)
+            _H![i, i] += 2.0 * (inputWeight + inputRateWeight);
     }
 }

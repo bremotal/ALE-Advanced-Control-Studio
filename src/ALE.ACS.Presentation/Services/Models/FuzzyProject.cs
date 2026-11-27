@@ -1,0 +1,156 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using ALE.ACS.Engine.Combination;
+
+namespace ALE.ACS.Presentation.Services.Models;
+
+/// <summary>Motor selecionavel no tester.</summary>
+public enum TesterMotor
+{
+    MpcPuro,
+    FuzzyPuro,
+    PidPuro,
+    FuzzyMpc,
+    PidFuzzy
+}
+
+/// <summary>
+/// Acao do controlador. Determina a direcao da MV em funcao do erro.
+/// Direta  (MV sobe quando PV abaixo do SP): aquecimento, vazao de recheio.
+/// Reversa (MV sobe quando PV acima do SP): resfriamento, vazao de dreno.
+/// </summary>
+public enum ControlAction
+{
+    Direta,
+    Reversa
+}
+
+/// <summary>
+/// Parametros do motor selecionado. Campos nao aplicaveis ao motor atual
+/// sao simplesmente ignorados pelo LinearizerEngine.
+/// </summary>
+public class MotorParams : INotifyPropertyChanged
+{
+    // --- MPC ---
+    private int _hp = 20, _hu = 5;
+    private double _q = 1.0, _r = 0.1;
+    private double _gain = 1.0, _tauSec = 10.0;
+
+    // --- PID ---
+    private double _kp = 2.0, _ti = 8.0, _td = 1.5, _pidN = 8.0;
+    private double _outMin = 0.0, _outMax = 100.0;
+
+    // --- Combinacao ---
+    private CombinationStrategy _strategy = CombinationStrategy.Supervisory;
+    private double _fuzzyGain = 1.0;
+    private int _nTerms = 3;
+
+    // --- Comum ---
+    private double _scanSec = 1.0;
+    private int _curveN = 51;
+
+    public int PredictionHorizon { get => _hp; set { _hp = value; OnP(); } }
+    public int ControlHorizon { get => _hu; set { _hu = value; OnP(); } }
+    public double OutputWeight { get => _q; set { _q = value; OnP(); } }
+    public double InputWeight { get => _r; set { _r = value; OnP(); } }
+    public double ProcessGain { get => _gain; set { _gain = value; OnP(); } }
+    public double ProcessTau { get => _tauSec; set { _tauSec = value; OnP(); } }
+
+    public double Kp { get => _kp; set { _kp = value; OnP(); } }
+    public double Ti { get => _ti; set { _ti = value; OnP(); } }
+    public double Td { get => _td; set { _td = value; OnP(); } }
+    public double N { get => _pidN; set { _pidN = value; OnP(); } }
+    public double OutMin { get => _outMin; set { _outMin = value; OnP(); } }
+    public double OutMax { get => _outMax; set { _outMax = value; OnP(); } }
+
+    public CombinationStrategy Strategy { get => _strategy; set { _strategy = value; OnP(); } }
+    public double FuzzyGain { get => _fuzzyGain; set { _fuzzyGain = value; OnP(); } }
+    public int NTerms { get => _nTerms; set { _nTerms = value; OnP(); } }
+
+    /// <summary>Acao do controlador: Direta (MV sobe quando PV baixo) ou Reversa (MV sobe quando PV alto).</summary>
+    public ControlAction Action { get => _action; set { _action = value; OnP(); } }
+    private ControlAction _action = ControlAction.Direta;
+
+    /// <summary>Estende a curva 10% alem de Min/Max para mostrar saturacao.</summary>
+    public bool ExtendCurve { get => _extend; set { _extend = value; OnP(); } }
+    private bool _extend = true;
+
+    public double ScanSec { get => _scanSec; set { _scanSec = value; OnP(); } }
+    public int CurveN { get => _curveN; set { _curveN = value; OnP(); } }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    void OnP([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new(n));
+}
+
+/// <summary>Projeto do tester: motor + variaveis + parametros.</summary>
+public class FuzzyProject : INotifyPropertyChanged
+{
+    private TesterMotor _motor = TesterMotor.FuzzyMpc;
+    private string _name = "Projeto1";
+    private double _setpoint = 50.0;
+
+    public ObservableCollection<FuzzyVariable> Variables { get; } = new();
+    public MotorParams Motor { get; } = new();
+
+    /// <summary>Motor selecionado (enum). Nome distinto de MotorParams para evitar colisao.</summary>
+    public TesterMotor SelectedMotor { get => _motor; set { _motor = value; OnP(); } }
+    public string Name { get => _name; set { _name = value; OnP(); } }
+    public double Setpoint { get => _setpoint; set { _setpoint = value; OnP(); } }
+
+    /// <summary>Variavel PRINCIPAL (controlada). Null se nenhuma marcada.</summary>
+    public FuzzyVariable? MainVariable
+        => Variables.FirstOrDefault(v => v.IsMain);
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    void OnP([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new(n));
+
+    /// <summary>Cria exemplo pH: 1 principal + 2 auxiliares.</summary>
+    public static FuzzyProject CreatePhExample()
+    {
+        var p = new FuzzyProject { Name = "Exemplo pH", Setpoint = 7.0 };
+        p.Variables.Add(new FuzzyVariable { Name = "pH", Unit = "pH", Min = 0, Max = 14, Ideal = 7, Weight = 1.0, IsMain = true });
+        p.Variables.Add(new FuzzyVariable { Name = "Vazao", Unit = "L/h", Min = 0, Max = 200, Ideal = 100, Weight = 0.5 });
+        p.Variables.Add(new FuzzyVariable { Name = "Temp", Unit = "C", Min = 10, Max = 60, Ideal = 25, Weight = 0.3 });
+        return p;
+    }
+}
+
+/// <summary>Resultado do Calculate(): tabelas geradas pelos motores.</summary>
+public class CalcResult
+{
+    public string MotorName { get; set; } = "";
+    public string StrategyName { get; set; } = "";
+    public string? Status { get; set; }
+    public List<string> Messages { get; init; } = new();
+    public List<Linearizer> Linearizers { get; init; } = new();
+    public List<MpcPoint> MainCurve { get; init; } = new();
+}
+
+/// <summary>Linha da curva principal (PV -> MV).</summary>
+public class MpcPoint
+{
+    public int Index { get; init; }
+    public double Pv { get; init; }
+    public double Mv { get; init; }
+    public string? Zone { get; init; }
+}
+
+/// <summary>Tabela de linearizacao para PLC (Entrada -> Saida).</summary>
+public class Linearizer
+{
+    public string Name { get; init; } = "";
+    public string TypeLabel { get; init; } = "";
+    public string Notes { get; init; } = "";
+    public double[] InputPts { get; init; } = [];
+    public double[] OutputPts { get; init; } = [];
+    public int Count => InputPts.Length;
+}
+
+/// <summary>Linha exibida no grid do linearizador.</summary>
+public class LinearizerRow
+{
+    public int Pt { get; init; }
+    public double Input { get; init; }
+    public double Output { get; init; }
+}

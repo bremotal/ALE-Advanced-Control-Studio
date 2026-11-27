@@ -269,7 +269,7 @@ public partial class SolutionExplorerViewModel : ObservableObject, IDisposable
 
         // Projeto ativo (via ProjectService, se houver) recebe
         // subpastas Controllers/Models/Tests.
-        var activeProject = _projectService.Current;
+        var activeProject = _projectService.CurrentProject;
         if (activeProject is not null)
         {
             var projectNode = new TreeNodeViewModel(

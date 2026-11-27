@@ -29,5 +29,17 @@ public enum ControllerKind
     Optimization,
 
     /// <summary>PID clássico (single loop). Usado por Cascade e Smith internamente.</summary>
-    Pid
+    Pid,
+
+    /// <summary>
+    /// Combination Fuzzy + MPC. Strategy (Adaptive, Supervisory,
+    /// Hybridized, Selector) is defined in FuzzyMpcSpec.
+    /// </summary>
+    FuzzyMpc,
+
+    /// <summary>
+    /// Combination PID + Fuzzy. Strategy (GainScheduling, Supervisory,
+    /// FeedForward, Selector) is defined in PidFuzzySpec.
+    /// </summary>
+    PidFuzzy
 }
