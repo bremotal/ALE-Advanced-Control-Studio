@@ -1,5 +1,5 @@
-﻿using System.Windows;                                          // para StartupEventArgs
-using ALE.ACS.Presentation.ViewModels;                         // para FuzzyPlcViewModel
+﻿using System.Windows;
+using ALE.ACS.Presentation.ViewModels;
 using ALE.ACS.Application.DependencyInjection;
 using ALE.ACS.Export.DependencyInjection;
 using ALE.ACS.Infrastructure.DependencyInjection;
@@ -30,13 +30,13 @@ public partial class App : System.Windows.Application
             .Build();
     }
 
-protected override void OnStartup(StartupEventArgs e)
-{
-    base.OnStartup(e);
-    var window = new FuzzyMpcTesterWindow();
-    window.DataContext = new FuzzyPlcViewModel();
-    window.Show();
-}
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var window = new FuzzyMpcTesterWindow();
+        window.DataContext = new FuzzyPlcViewModel();
+        window.Show();
+    }
 
     protected override async void OnExit(System.Windows.ExitEventArgs e)
     {

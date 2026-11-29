@@ -49,8 +49,10 @@
                               ItemsSource="{Binding Strategies}"
                               SelectedItem="{Binding Project.Motor.Strategy}"
                               Visibility="{Binding IsCombination, Converter={StaticResource BoolToVis}}"/>
-                    <Button Content="Carregar Exemplo" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnLoadExample_Click"/>
-                    <Button Content="+ Variavel" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnAddVar_Click"/>
+                    <Button Content="Abrir" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnLoadProject_Click" ToolTip="Abrir projeto .json"/>
+                    <Button Content="Salvar" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnSaveProject_Click" ToolTip="Salvar projeto .json"/>
+                    <Button Content="Exemplo" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnLoadExample_Click"/>
+                    <Button Content="+ Variavel" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnNewVarDraft_Click" ToolTip="Criar rascunho de nova variavel"/>
                     <Button Content="CALCULAR" Style="{StaticResource BtnPrimary}" Margin="8,0,4,0" FontSize="13" Padding="18,9" Click="BtnCalculate_Click"/>
                 </StackPanel>
                 <TextBlock Grid.Column="4" Text="{Binding MotorName}" FontFamily="Consolas" FontSize="12" Foreground="#000000" VerticalAlignment="Center"/>
@@ -101,8 +103,9 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                             <StackPanel Grid.Row="2" Orientation="Horizontal">
-                                <Button Content="+ Adicionar" Style="{StaticResource BtnPrimary}" FontSize="11" Padding="10,6" Margin="0,0,6,0" Click="BtnAddVar_Click"/>
-                                <Button Content="Remover" Style="{StaticResource BtnGhost}" FontSize="11" Padding="10,6" Click="BtnRemoveVar_Click"/>
+                                <Button Content="+ Nova Variavel" Style="{StaticResource BtnPrimary}" FontSize="11" Padding="10,6" Margin="0,0,6,0" Click="BtnNewVarDraft_Click" ToolTip="Cria um rascunho editavel no painel direito"/>
+                                <Button Content="Adicionar a lista" Style="{StaticResource BtnPrimary}" FontSize="11" Padding="10,6" Margin="0,0,6,0" Click="BtnAddVar_Click" Visibility="{Binding IsDraft, Converter={StaticResource BoolToVis}}" ToolTip="Confirma o rascunho atual na lista"/>
+                                <Button Content="Remover" Style="{StaticResource BtnGhost}" FontSize="11" Padding="10,6" Click="BtnRemoveVar_Click" Visibility="{Binding IsInList, Converter={StaticResource BoolToVis}}"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -110,6 +113,13 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel DataContext="{Binding SelectedVar}" Margin="0,0,16,0">
                                 <TextBlock Text="EDITAR VARIAVEL" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Fluxo: clique "+ Nova Variavel" no painel esquerdo para criar um RASCUNHO editavel aqui.
+                                        Preencha os campos e clique em "Adicionar a lista" para confirma-la. Variaveis ja na lista
+                                        podem ser editadas diretamente (selecione na lista a esquerda).
+                                    </TextBlock>
+                                </Border>
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
@@ -127,6 +137,28 @@
                                     <StackPanel Grid.Column="0"><TextBlock Text="Minimo" Style="{StaticResource Label}"/><TextBox Text="{Binding Min, UpdateSourceTrigger=LostFocus}"/></StackPanel>
                                     <StackPanel Grid.Column="2"><TextBlock Text="Ideal / Setpoint" Style="{StaticResource Label}"/><TextBox Text="{Binding Ideal, UpdateSourceTrigger=LostFocus}" Background="#FFF4E5" BorderBrush="#E8640C"/></StackPanel>
                                     <StackPanel Grid.Column="4"><TextBlock Text="Maximo" Style="{StaticResource Label}"/><TextBox Text="{Binding Max, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                                <TextBlock Text="COMPORTAMENTO (acima/abaixo do limite)" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Define quais zonas fora da faixa sao consideradas "ruins" e geram correcao fuzzy:
+                                        <LineBreak/>Ambos: ruim acima E abaixo (ex.: grau alcoolico, pH, pressao de processo).
+                                        <LineBreak/>So Acima: ruim so acima do maximo (ex.: temperatura de resfriamento - quer o mais frio possivel).
+                                        <LineBreak/>So Abaixo: ruim so abaixo do minimo (ex.: nivel minimo de tanque).
+                                        <LineBreak/>Variaveis AUXILIARES em zona ruim influenciam o motor principal MESMO se a PV principal estiver no Ideal.
+                                    </TextBlock>
+                                </Border>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Comportamento" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding DataContext.Behaviors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                  SelectedItem="{Binding Behavior}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Descricao" Style="{StaticResource Label}"/>
+                                        <TextBlock Text="{Binding BehaviorLabel}" FontSize="11" Foreground="#444444" VerticalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
                                 </Grid>
                                 <TextBlock Text="PESO (supervisor fuzzy)" Style="{StaticResource SectionTitle}"/>
                                 <Grid Margin="0,0,0,12">
@@ -225,10 +257,38 @@
                                     <StackPanel Grid.Column="4"><TextBlock Text="Td (s)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.Td, UpdateSourceTrigger=LostFocus}"/></StackPanel>
                                     <StackPanel Grid.Column="6"><TextBlock Text="N (filtro deriv)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.N, UpdateSourceTrigger=LostFocus}"/></StackPanel>
                                 </Grid>
+                                <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap" Margin="0,0,0,6">
+                                    MV (variavel manipulada) e sempre expressa em ESCALA 0-100% (abertura de valvula, potencia, etc).
+                                    Padrao: OutMin=0% (valvula fechada) e OutMax=100% (valvula totalmente aberta).
+                                </TextBlock>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0"><TextBlock Text="OutMin" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMin, UpdateSourceTrigger=LostFocus}"/></StackPanel>
-                                    <StackPanel Grid.Column="2"><TextBlock Text="OutMax" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMax, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="MV Min (%)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMin, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="MV Max (%)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.OutMax, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card FAIXA DE OPERACAO DA MV (aplica a todos os motores) -->
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="FAIXA DE OPERACAO REAL DA MV" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Em processo real, a valvula NAO percorre 0-100% so porque o PV varia numa faixa estreita.
+                                        Define-se uma faixa de operacao pratica [MvOpMin, MvOpMax] e um bias central (MvBias).
+                                        <LineBreak/>- PV no Ideal -> MV no bias (ponto de operacao normal).
+                                        <LineBreak/>- PV no Min/Max -> MV atinge o limite de operacao (abre/fecha ate MvOpMax/MvOpMin).
+                                        <LineBreak/>- PV fora da faixa -> MV extrapola ate os limites fisicos (0-100%).
+                                        <LineBreak/>- Auxiliares em zona ruim empurram a MV alem da faixa de operacao, ate os limites fisicos.
+                                        <LineBreak/>Exemplo: MvOpMin=15%, MvOpMax=70%, MvBias=40% - valvula trabalha entre 15 e 70% no dia a dia.
+                                    </TextBlock>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="MvOpMin (%)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.MvOpMin, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="MvBias (%)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.MvBias, UpdateSourceTrigger=LostFocus}" Background="#FFF4E5" BorderBrush="#E8640C"/></StackPanel>
+                                    <StackPanel Grid.Column="4"><TextBlock Text="MvOpMax (%)" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.MvOpMax, UpdateSourceTrigger=LostFocus}"/></StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>

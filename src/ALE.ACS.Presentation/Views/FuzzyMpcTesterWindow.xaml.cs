@@ -32,11 +32,14 @@ public partial class FuzzyMpcTesterWindow : Window
     }
 
     private void BtnAddVar_Click(object sender, RoutedEventArgs e) => VM.AddVariable();
+    private void BtnNewVarDraft_Click(object sender, RoutedEventArgs e) => VM.NewVariableDraft();
     private void BtnRemoveVar_Click(object sender, RoutedEventArgs e) => VM.RemoveVariable(VM.SelectedVar);
     private void BtnSetMain_Click(object sender, RoutedEventArgs e) => VM.SetAsMain(VM.SelectedVar);
     private void BtnCalculate_Click(object sender, RoutedEventArgs e) => VM.Calculate();
     private void BtnLoadExample_Click(object sender, RoutedEventArgs e) => VM.LoadExample();
     private void BtnExportCsv_Click(object sender, RoutedEventArgs e) => VM.ExportAllCsv();
+    private void BtnSaveProject_Click(object sender, RoutedEventArgs e) => VM.SaveProject();
+    private void BtnLoadProject_Click(object sender, RoutedEventArgs e) => VM.LoadProject();
 
     private void Motor_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

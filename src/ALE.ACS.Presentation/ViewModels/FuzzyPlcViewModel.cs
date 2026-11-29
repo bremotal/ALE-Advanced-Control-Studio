@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using ALE.ACS.Engine.Combination;
 using ALE.ACS.Presentation.Services;
@@ -15,7 +17,7 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
 {
     private FuzzyProject _project = new();
     private CalcResult? _result;
-    private string _status = "Pronto. Carregue o exemplo ou adicione variaveis.";
+    private string _status = "Pronto. Carregue o exemplo, abra um projeto (.json) ou crie variaveis.";
     private FuzzyVariable? _selectedVar;
     private Linearizer? _selectedLin;
     private string _lastMessage = "";
@@ -23,12 +25,30 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
     public FuzzyProject Project { get => _project; set { _project = value; OnP(); OnP(nameof(HasVars)); OnP(nameof(MotorName)); } }
     public CalcResult? Result { get => _result; set { _result = value; OnP(); OnP(nameof(HasResult)); LoadResultData(); } }
     public string Status { get => _status; set { _status = value; OnP(); } }
-    public FuzzyVariable? SelectedVar { get => _selectedVar; set { _selectedVar = value; OnP(); OnP(nameof(HasSel)); } }
+    public FuzzyVariable? SelectedVar
+    {
+        get => _selectedVar;
+        set
+        {
+            _selectedVar = value;
+            OnP();
+            OnP(nameof(HasSel));
+            OnP(nameof(IsDraft));
+            OnP(nameof(IsInList));
+        }
+    }
     public string LastMessage { get => _lastMessage; set { _lastMessage = value; OnP(); } }
 
     public bool HasVars => Project.Variables.Count > 0;
     public bool HasResult => _result != null;
     public bool HasSel => _selectedVar != null;
+
+    /// <summary>True se a variavel selecionada e um rascunho (ainda nao esta na lista).</summary>
+    public bool IsDraft => _selectedVar != null && !Project.Variables.Contains(_selectedVar);
+
+    /// <summary>True se a variavel selecionada ja esta na lista (modo edicao).</summary>
+    public bool IsInList => _selectedVar != null && Project.Variables.Contains(_selectedVar);
+
     public bool IsCombination => Project.SelectedMotor is TesterMotor.FuzzyMpc or TesterMotor.PidFuzzy;
     public bool IsMpcFamily => Project.SelectedMotor is TesterMotor.MpcPuro or TesterMotor.FuzzyMpc;
     public bool IsPidFamily => Project.SelectedMotor is TesterMotor.PidPuro or TesterMotor.PidFuzzy;
@@ -56,6 +76,9 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
     /// <summary>Acoes de controlador disponiveis no ComboBox.</summary>
     public ControlAction[] Actions => new[] { ControlAction.Direta, ControlAction.Reversa };
 
+    /// <summary>Comportamentos de variavel disponiveis no ComboBox.</summary>
+    public VariableBehavior[] Behaviors => new[] { VariableBehavior.Ambos, VariableBehavior.SoAcima, VariableBehavior.SoAbaixo };
+
     public Linearizer? SelectedLin
     {
         get => _selectedLin;
@@ -75,26 +98,74 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
         OnP(nameof(IsPidFamily)); OnP(nameof(IsFuzzyPuro)); OnP(nameof(MotorName));
     }
 
-    public void AddVariable()
+    /// <summary>
+    /// Cria um RASCUNHO novo (nao adiciona a lista). O usuario edita no formulario
+    /// e depois clica em "Adicionar a lista" para confirmar. Isso evita o bug de
+    /// "apagar tudo que foi digitado" ao clicar em + Variavel.
+    /// </summary>
+    public void NewVariableDraft()
     {
         int n = Project.Variables.Count + 1;
         var v = new FuzzyVariable
         {
             Name = "Var" + n, Unit = "%", Min = 0, Max = 100, Ideal = 50,
-            Weight = 1.0, IsMain = Project.Variables.Count == 0
+            Weight = 1.0, IsMain = Project.Variables.Count == 0,
+            Behavior = VariableBehavior.Ambos
         };
-        Project.Variables.Add(v); SelectedVar = v;
-        OnP(nameof(HasVars)); Status = "Variavel '" + v.Name + "' adicionada.";
+        SelectedVar = v;
+        Status = "Rascunho criado. Edite os campos e clique em 'Adicionar a lista'.";
+    }
+
+    /// <summary>
+    /// Confirma o rascunho atual na lista de variaveis. So funciona se SelectedVar
+    /// for um draft (nao esta na lista ainda).
+    /// </summary>
+    public void AddVariable()
+    {
+        if (_selectedVar == null)
+        {
+            NewVariableDraft();
+            return;
+        }
+
+        if (Project.Variables.Contains(_selectedVar))
+        {
+            // Ja esta na lista - cria novo draft em vez de duplicar
+            NewVariableDraft();
+            return;
+        }
+
+        // Validacao basica
+        if (string.IsNullOrWhiteSpace(_selectedVar.Name))
+        {
+            MessageBox.Show("Informe o nome da variavel antes de adicionar.", "Aviso",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (_selectedVar.Min >= _selectedVar.Max)
+        {
+            MessageBox.Show("Minimo deve ser menor que Maximo.", "Aviso",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        Project.Variables.Add(_selectedVar);
+        OnP(nameof(HasVars));
+        OnP(nameof(IsDraft));
+        OnP(nameof(IsInList));
+        Status = "Variavel '" + _selectedVar.Name + "' adicionada a lista.";
     }
 
     public void RemoveVariable(FuzzyVariable? v)
     {
         if (v == null) return;
+        if (!Project.Variables.Contains(v)) return;
         if (MessageBox.Show("Remover '" + v.Name + "'?", "Confirmar",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         Project.Variables.Remove(v);
         if (SelectedVar == v) SelectedVar = null;
-        OnP(nameof(HasVars)); Status = "Variavel removida.";
+        OnP(nameof(HasVars)); OnP(nameof(IsDraft)); OnP(nameof(IsInList));
+        Status = "Variavel removida.";
     }
 
     public void SetAsMain(FuzzyVariable? v)
@@ -149,6 +220,55 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
             "Exportado", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    // ================================================================
+    //  Salvar / Carregar projeto (.json)
+    // ================================================================
+
+    public void SaveProject()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Filter = "Projeto ALE.ACS|*.json",
+            FileName = (string.IsNullOrWhiteSpace(Project.Name) ? "projeto" : Project.Name) + ".json",
+            Title = "Salvar projeto (.json)"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            ProjectSerializer.Save(Project, dlg.FileName);
+            Status = "Projeto salvo: " + dlg.FileName;
+            MessageBox.Show("Projeto salvo em:\n" + dlg.FileName, "Salvo",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Erro ao salvar:\n" + ex.Message, "Erro",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    public void LoadProject()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = "Projeto ALE.ACS|*.json",
+            Title = "Abrir projeto (.json)"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            Project = ProjectSerializer.Load(dlg.FileName);
+            Result = null; Linearizers.Clear(); MainCurve.Clear(); Messages.Clear(); SelectedVar = null;
+            OnMotorChanged();
+            Status = "Projeto carregado: " + dlg.FileName + " (" + Project.Variables.Count + " variaveis)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Erro ao abrir:\n" + ex.Message, "Erro",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void LoadResultData()
     {
         if (_result == null) return;
@@ -164,4 +284,137 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     void OnP([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new(n));
+}
+
+/// <summary>Serializacao de projeto para JSON.</summary>
+public static class ProjectSerializer
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static void Save(FuzzyProject p, string path)
+    {
+        var dto = ProjectDto.FromProject(p);
+        string json = JsonSerializer.Serialize(dto, Options);
+        File.WriteAllText(path, json);
+    }
+
+    public static FuzzyProject Load(string path)
+    {
+        string json = File.ReadAllText(path);
+        var dto = JsonSerializer.Deserialize<ProjectDto>(json, Options)
+            ?? throw new InvalidDataException("Arquivo de projeto invalido.");
+        return dto.ToProject();
+    }
+
+    // ---- DTOs para serializacao estavel ----
+    private sealed class ProjectDto
+    {
+        public string Name { get; set; } = "";
+        public double Setpoint { get; set; }
+        public string SelectedMotor { get; set; } = "";
+        public MotorDto Motor { get; set; } = new();
+        public List<VarDto> Variables { get; set; } = new();
+
+        public static ProjectDto FromProject(FuzzyProject p) => new()
+        {
+            Name = p.Name,
+            Setpoint = p.Setpoint,
+            SelectedMotor = p.SelectedMotor.ToString(),
+            Motor = MotorDto.FromMotor(p.Motor),
+            Variables = p.Variables.Select(VarDto.FromVar).ToList()
+        };
+
+        public FuzzyProject ToProject()
+        {
+            var p = new FuzzyProject { Name = Name, Setpoint = Setpoint };
+            if (Enum.TryParse<TesterMotor>(SelectedMotor, out var m)) p.SelectedMotor = m;
+            Motor.ToMotor(p.Motor);
+            foreach (var vd in Variables) p.Variables.Add(vd.ToVar());
+            return p;
+        }
+    }
+
+    private sealed class MotorDto
+    {
+        public int PredictionHorizon { get; set; } = 20;
+        public int ControlHorizon { get; set; } = 5;
+        public double OutputWeight { get; set; } = 1.0;
+        public double InputWeight { get; set; } = 0.1;
+        public double ProcessGain { get; set; } = 1.0;
+        public double ProcessTau { get; set; } = 10.0;
+        public double Kp { get; set; } = 2.0;
+        public double Ti { get; set; } = 8.0;
+        public double Td { get; set; } = 1.5;
+        public double N { get; set; } = 8.0;
+        public double OutMin { get; set; } = 0.0;
+        public double OutMax { get; set; } = 100.0;
+        public double MvBias { get; set; } = 40.0;
+        public double MvOpMin { get; set; } = 15.0;
+        public double MvOpMax { get; set; } = 70.0;
+        public string Strategy { get; set; } = "Supervisory";
+        public double FuzzyGain { get; set; } = 1.0;
+        public int NTerms { get; set; } = 3;
+        public string Action { get; set; } = "Direta";
+        public bool ExtendCurve { get; set; } = true;
+        public double ScanSec { get; set; } = 1.0;
+        public int CurveN { get; set; } = 51;
+
+        public static MotorDto FromMotor(MotorParams m) => new()
+        {
+            PredictionHorizon = m.PredictionHorizon, ControlHorizon = m.ControlHorizon,
+            OutputWeight = m.OutputWeight, InputWeight = m.InputWeight,
+            ProcessGain = m.ProcessGain, ProcessTau = m.ProcessTau,
+            Kp = m.Kp, Ti = m.Ti, Td = m.Td, N = m.N,
+            OutMin = m.OutMin, OutMax = m.OutMax,
+            MvBias = m.MvBias, MvOpMin = m.MvOpMin, MvOpMax = m.MvOpMax,
+            Strategy = m.Strategy.ToString(), FuzzyGain = m.FuzzyGain, NTerms = m.NTerms,
+            Action = m.Action.ToString(), ExtendCurve = m.ExtendCurve,
+            ScanSec = m.ScanSec, CurveN = m.CurveN
+        };
+
+        public void ToMotor(MotorParams m)
+        {
+            m.PredictionHorizon = PredictionHorizon; m.ControlHorizon = ControlHorizon;
+            m.OutputWeight = OutputWeight; m.InputWeight = InputWeight;
+            m.ProcessGain = ProcessGain; m.ProcessTau = ProcessTau;
+            m.Kp = Kp; m.Ti = Ti; m.Td = Td; m.N = N;
+            m.OutMin = OutMin; m.OutMax = OutMax;
+            m.MvBias = MvBias; m.MvOpMin = MvOpMin; m.MvOpMax = MvOpMax;
+            if (Enum.TryParse<CombinationStrategy>(Strategy, out var s)) m.Strategy = s;
+            m.FuzzyGain = FuzzyGain; m.NTerms = NTerms;
+            if (Enum.TryParse<ControlAction>(Action, out var a)) m.Action = a;
+            m.ExtendCurve = ExtendCurve;
+            m.ScanSec = ScanSec; m.CurveN = CurveN;
+        }
+    }
+
+    private sealed class VarDto
+    {
+        public string Name { get; set; } = "";
+        public string Unit { get; set; } = "%";
+        public double Min { get; set; }
+        public double Ideal { get; set; } = 50;
+        public double Max { get; set; } = 100;
+        public double Weight { get; set; } = 1.0;
+        public bool IsMain { get; set; }
+        public string Behavior { get; set; } = "Ambos";
+
+        public static VarDto FromVar(FuzzyVariable v) => new()
+        {
+            Name = v.Name, Unit = v.Unit, Min = v.Min, Ideal = v.Ideal, Max = v.Max,
+            Weight = v.Weight, IsMain = v.IsMain, Behavior = v.Behavior.ToString()
+        };
+
+        public FuzzyVariable ToVar() => new()
+        {
+            Name = Name, Unit = Unit, Min = Min, Ideal = Ideal, Max = Max,
+            Weight = Weight, IsMain = IsMain,
+            Behavior = Enum.TryParse<VariableBehavior>(Behavior, out var b) ? b : VariableBehavior.Ambos
+        };
+    }
 }

@@ -76,6 +76,25 @@ public class MotorParams : INotifyPropertyChanged
     public bool ExtendCurve { get => _extend; set { _extend = value; OnP(); } }
     private bool _extend = true;
 
+    // ---- Faixa de operacao REAL da MV (em %) ----
+    // Em processo real, a valvula nao percorre toda a faixa 0-100% apenas porque o
+    // PV varia numa faixa estreita. Define-se uma faixa de operacao pratica (ex.: 15-70%)
+    // dentro da qual o motor responde ao erro, com um bias central quando PV=Ideal.
+    // Limites fisicos permanecem OutMin/OutMax (0-100%); a faixa de operacao e onde
+    // o motor atua no dia a dia. Auxiliares fora da faixa podem empurrar alem dela.
+
+    /// <summary>MV (%) quando PV esta no Ideal/Setpoint - ponto central de operacao.</summary>
+    public double MvBias { get => _mvBias; set { _mvBias = value; OnP(); } }
+    private double _mvBias = 40.0;
+
+    /// <summary>MV (%) minima de operacao pratica (abaixo disso so com auxiliar puxando).</summary>
+    public double MvOpMin { get => _mvOpMin; set { _mvOpMin = value; OnP(); } }
+    private double _mvOpMin = 15.0;
+
+    /// <summary>MV (%) maxima de operacao pratica (acima disso so com auxiliar puxando).</summary>
+    public double MvOpMax { get => _mvOpMax; set { _mvOpMax = value; OnP(); } }
+    private double _mvOpMax = 70.0;
+
     public double ScanSec { get => _scanSec; set { _scanSec = value; OnP(); } }
     public int CurveN { get => _curveN; set { _curveN = value; OnP(); } }
 
