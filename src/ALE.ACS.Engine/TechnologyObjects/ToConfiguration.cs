@@ -113,15 +113,72 @@ public class ToConfiguration : INotifyPropertyChanged
     // de operacao e onde o motor atua no dia a dia. Auxiliares fora da faixa
     // podem empurrar alem dela ate os limites fisicos.
     private double _mvBias = 40.0, _mvOpMin = 15.0, _mvOpMax = 70.0;
+    private bool _useMvBias = false;
 
-    /// <summary>MV (%) quando PV esta no Ideal - ponto central de operacao.</summary>
+    /// <summary>
+    /// MV (%) quando PV esta no Ideal - ponto central de operacao.
+    /// So e usado se <see cref="UseMvBias"/> = true. Caso contrario, o ponto
+    /// central da MV e o meio de [MvOpMin, MvOpMax] (comportamento das fases 1-3).
+    /// </summary>
     public double MvBias { get => _mvBias; set { _mvBias = value; OnP(); } }
+
+    /// <summary>
+    /// Habilita o uso do <see cref="MvBias"/> como ponto central da MV quando
+    /// PV = PvIdeal. Default false (preserva fases 1-3: ponto central = meio da
+    /// faixa de operacao). Quando true, o usuario escolhe explicitamente qual MV
+    /// corresponde ao ponto ideal - util quando o meio da faixa nao e o ponto de
+    /// operacao real (ex.: valvula que opera em 40% no ponto ideal, mas a faixa
+    /// de operacao e 15-70%, cujo meio seria 42.5%).
+    /// </summary>
+    public bool UseMvBias
+    {
+        get => _useMvBias;
+        set { _useMvBias = value; OnP(); }
+    }
 
     /// <summary>MV (%) minima de operacao pratica.</summary>
     public double MvOpMin { get => _mvOpMin; set { _mvOpMin = value; OnP(); } }
 
     /// <summary>MV (%) maxima de operacao pratica.</summary>
     public double MvOpMax { get => _mvOpMax; set { _mvOpMax = value; OnP(); } }
+
+    // ---- Trava HARD da MV (Fase 4) ----
+    // Limites absolutos que a MV NUNCA pode ultrapassar, aplicados no FINAL do
+    // pipeline (apos MapToOperatingRange + ApplyAuxiliaryInfluence). Diferente de
+    // MvOpMin/MvOpMax (que definem onde o motor ATUA no dia a dia), MvMin/MvMax
+    // sao uma trava de seguranca: mesmo que auxiliares empurrem a MV alem da faixa
+    // de operacao, ela fica travada aqui.
+    //
+    // Caso de uso DIC6530: a valvula de retirada nao pode fechar completamente
+    // (MvMin=5%) nem abrir totalmente (MvMax=95%), para nao interromper o
+    // processo nem causar overflow da coluna.
+    //
+    // Default 0/100 = SEM limitacao (preserva comportamento das fases 1-3).
+    // Quando MvMin > 0 ou MvMax < 100, a trava ativa e restringe a curva final.
+    private double _mvMin = 0.0, _mvMax = 100.0;
+
+    /// <summary>
+    /// MV (%) minima absoluta (trava hard). Default 0 = sem limitacao.
+    /// Aplicada no final do pipeline, depois da faixa de operacao e dos auxiliares.
+    /// </summary>
+    public double MvMin
+    {
+        get => _mvMin;
+        set { _mvMin = value; OnP(); OnP(nameof(HasMvClamp)); }
+    }
+
+    /// <summary>
+    /// MV (%) maxima absoluta (trava hard). Default 100 = sem limitacao.
+    /// Aplicada no final do pipeline, depois da faixa de operacao e dos auxiliares.
+    /// </summary>
+    public double MvMax
+    {
+        get => _mvMax;
+        set { _mvMax = value; OnP(); OnP(nameof(HasMvClamp)); }
+    }
+
+    /// <summary>True se a trava hard esta ativa (MvMin > 0 ou MvMax < 100).</summary>
+    public bool HasMvClamp => _mvMin > 0.0 + 1e-9 || _mvMax < 100.0 - 1e-9;
 
     // ---- Ganhos PID (so TO principal com PID/PidFuzzy) ----
     private double _kp = 2.0, _ti = 8.0, _td = 1.5, _pidN = 8.0;

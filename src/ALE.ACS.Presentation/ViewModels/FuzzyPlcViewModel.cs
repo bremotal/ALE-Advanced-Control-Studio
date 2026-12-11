@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
-using ALE.ACS.Engine.Combination;
+using ALE.ACS.Engine.Abstractions;  // v5: CombinationStrategy migrou p/ Abstractions
 using ALE.ACS.Presentation.Services;
 using ALE.ACS.Presentation.Services.Models;
 using Microsoft.Win32;
@@ -79,6 +79,9 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
     /// <summary>Comportamentos de variavel disponiveis no ComboBox.</summary>
     public VariableBehavior[] Behaviors => new[] { VariableBehavior.Ambos, VariableBehavior.SoAcima, VariableBehavior.SoAbaixo };
 
+    /// <summary>Sentidos de influencia da auxiliar disponiveis no ComboBox (v5.1.5).</summary>
+    public AuxSense[] Senses => new[] { AuxSense.Direto, AuxSense.Reverso };
+
     public Linearizer? SelectedLin
     {
         get => _selectedLin;
@@ -110,7 +113,8 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
         {
             Name = "Var" + n, Unit = "%", Min = 0, Max = 100, Ideal = 50,
             Weight = 1.0, IsMain = Project.Variables.Count == 0,
-            Behavior = VariableBehavior.Ambos
+            Behavior = VariableBehavior.Ambos,
+            Sense = AuxSense.Direto
         };
         SelectedVar = v;
         Status = "Rascunho criado. Edite os campos e clique em 'Adicionar a lista'.";
@@ -208,15 +212,28 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
         var dlg = new SaveFileDialog
         {
             Filter = "CSV|*.csv", FileName = "curva_motor.csv",
-            Title = "Salvar curva principal (linearizadores vao para subpasta csv/)"
+            Title = "Salvar curva principal (linearizadores vao para subpasta com o mesmo nome base)"
         };
         if (dlg.ShowDialog() != true) return;
+
+        // v5.1.5: nome base derivado do que o usuario digitou (ex.: "curva_motor_XX.csv" -> "curva_motor_XX").
+        // Os linearizadores vao para uma SUBPASTA com esse nome base, e cada CSV la dentro ganha
+        // o sufixo da variavel (Aux_<nome>.csv, FuzzyMpc_<strategy>.csv, etc.) - nunca sobrescrevem.
         string dir = Path.GetDirectoryName(dlg.FileName) ?? Environment.CurrentDirectory;
+        string baseName = Path.GetFileNameWithoutExtension(dlg.FileName);
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = "curva_motor";
+
+        // Curva principal: salva exatamente onde o usuario escolheu (nome base .csv).
         LinearizerEngine.ExportMpcCsv(_result, dlg.FileName);
-        string csvDir = Path.Combine(dir, "csv");
-        LinearizerEngine.ExportLinearizersCsv(_result, csvDir);
+
+        // Linearizadores: subpasta com o nome base; cada arquivo = <base>_<sufixo_variavel>.csv.
+        // Se a pasta ja existir (re-export), os arquivos sao sobrescritos propositalmente.
+        string csvDir = Path.Combine(dir, baseName);
+        LinearizerEngine.ExportLinearizersCsv(_result, csvDir, baseName);
+
         Status = "Exportado: " + dlg.FileName + " + " + csvDir;
-        MessageBox.Show("CSVs exportados:\nCurva: " + dlg.FileName + "\nLinearizadores: " + csvDir,
+        MessageBox.Show("CSVs exportados:\nCurva principal: " + dlg.FileName +
+            "\nLinearizadores (pasta): " + csvDir,
             "Exportado", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -364,6 +381,15 @@ public static class ProjectSerializer
         public double ScanSec { get; set; } = 1.0;
         public int CurveN { get; set; } = 51;
 
+        // v5: novos campos do MotorParams
+        public bool UseMotorMv { get; set; } = true;
+        public bool MvClampEnabled { get; set; } = false;
+        public double MvMin { get; set; } = 15.0;
+        public double MvMax { get; set; } = 70.0;
+        public double IdealTolPct { get; set; } = 5.0;
+        // v5.1.4: limite de ganho das auxiliares (0=auto, >1.0=manual ex. 1.8=>+-80%)
+        public double AuxGainLimit { get; set; } = 0.0;
+
         public static MotorDto FromMotor(MotorParams m) => new()
         {
             PredictionHorizon = m.PredictionHorizon, ControlHorizon = m.ControlHorizon,
@@ -374,7 +400,12 @@ public static class ProjectSerializer
             MvBias = m.MvBias, MvOpMin = m.MvOpMin, MvOpMax = m.MvOpMax,
             Strategy = m.Strategy.ToString(), FuzzyGain = m.FuzzyGain, NTerms = m.NTerms,
             Action = m.Action.ToString(), ExtendCurve = m.ExtendCurve,
-            ScanSec = m.ScanSec, CurveN = m.CurveN
+            ScanSec = m.ScanSec, CurveN = m.CurveN,
+            // v5
+            UseMotorMv = m.UseMotorMv, MvClampEnabled = m.MvClampEnabled,
+            MvMin = m.MvMin, MvMax = m.MvMax, IdealTolPct = m.IdealTolPct,
+            // v5.1.4
+            AuxGainLimit = m.AuxGainLimit
         };
 
         public void ToMotor(MotorParams m)
@@ -390,6 +421,11 @@ public static class ProjectSerializer
             if (Enum.TryParse<ControlAction>(Action, out var a)) m.Action = a;
             m.ExtendCurve = ExtendCurve;
             m.ScanSec = ScanSec; m.CurveN = CurveN;
+            // v5
+            m.UseMotorMv = UseMotorMv; m.MvClampEnabled = MvClampEnabled;
+            m.MvMin = MvMin; m.MvMax = MvMax; m.IdealTolPct = IdealTolPct;
+            // v5.1.4
+            m.AuxGainLimit = AuxGainLimit;
         }
     }
 
@@ -403,18 +439,22 @@ public static class ProjectSerializer
         public double Weight { get; set; } = 1.0;
         public bool IsMain { get; set; }
         public string Behavior { get; set; } = "Ambos";
+        // v5.1.5: sentido da influencia da auxiliar (Direto/Reverso)
+        public string Sense { get; set; } = "Direto";
 
         public static VarDto FromVar(FuzzyVariable v) => new()
         {
             Name = v.Name, Unit = v.Unit, Min = v.Min, Ideal = v.Ideal, Max = v.Max,
-            Weight = v.Weight, IsMain = v.IsMain, Behavior = v.Behavior.ToString()
+            Weight = v.Weight, IsMain = v.IsMain, Behavior = v.Behavior.ToString(),
+            Sense = v.Sense.ToString()
         };
 
         public FuzzyVariable ToVar() => new()
         {
             Name = Name, Unit = Unit, Min = Min, Ideal = Ideal, Max = Max,
             Weight = Weight, IsMain = IsMain,
-            Behavior = Enum.TryParse<VariableBehavior>(Behavior, out var b) ? b : VariableBehavior.Ambos
+            Behavior = Enum.TryParse<VariableBehavior>(Behavior, out var b) ? b : VariableBehavior.Ambos,
+            Sense = Enum.TryParse<AuxSense>(Sense, out var s) ? s : AuxSense.Direto
         };
     }
 }

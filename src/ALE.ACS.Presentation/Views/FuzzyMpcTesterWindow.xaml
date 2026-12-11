@@ -160,6 +160,27 @@
                                         <TextBlock Text="{Binding BehaviorLabel}" FontSize="11" Foreground="#444444" VerticalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Grid>
+                                <TextBlock Text="SENTIDO DA INFLUENCIA (auxiliares)" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        Define a DIRECAO que esta variavel auxiliar empurra a MV principal quando esta fora do ideal:
+                                        <LineBreak/>Direto: acima do ideal -> ABRE (aumenta MV); abaixo -> fecha. Convencao padrao.
+                                        <LineBreak/>Reverso: abaixo do ideal -> ABRE (aumenta MV); acima -> fecha. Ex.: temperatura de resfriamento baixa precisa abrir mais a valvula.
+                                        <LineBreak/>So se aplica a variaveis AUXILIARES; a principal ignora este campo.
+                                    </TextBlock>
+                                </Border>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Sentido" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding DataContext.Senses, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                  SelectedItem="{Binding Sense}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Descricao" Style="{StaticResource Label}"/>
+                                        <TextBlock Text="{Binding SenseLabel}" FontSize="11" Foreground="#444444" VerticalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid>
                                 <TextBlock Text="PESO (supervisor fuzzy)" Style="{StaticResource SectionTitle}"/>
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -296,8 +317,47 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,0,10"
                                 Visibility="{Binding IsFuzzyPuro, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <TextBlock Text="FUZZY MAMDANI (auto-gerado)" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock FontSize="11" Foreground="#444444" TextWrapping="Wrap">O motor Fuzzy puro usa 3 termos triangulares no erro (Negativo/Zero/Positivo) via FuzzyGainScheduler (Sugeno auto-contido). A saida Sugeno [-1,0,+1] e mapeada para a faixa de MV [OutMin, OutMax]. A curva gerada e erro->MV.</TextBlock>
+                                <TextBlock Text="FUZZY SUGENO (auto-gerado, v5)" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock FontSize="11" Foreground="#444444" TextWrapping="Wrap">O motor Fuzzy puro usa um FuzzyController REAL (Sugeno) com 3 termos triangulares no erro (Negativo/Zero/Positivo). A OutputFunction linear y=a*erro+b e calibrada para saida = MV direta (b=MvBias, a=FuzzyGain*(OutMax-OutMin)/2/span). A acao Reversa inverte o sinal do erro antes da fuzzy. A curva gerada e erro->MV, com transicao suave pela interpolacao fuzzy (weighted-average das regras).</TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- v5: Card CONTROLE AVANCADO DA MV (UseMotorMv, MvClamp, IdealTolPct) -->
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="CONTROLE AVANCADO DA MV (v5)" Style="{StaticResource SectionTitle}"/>
+                                <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,0,0,8" BorderBrush="#E8640C" BorderThickness="1">
+                                    <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
+                                        UseMotorMv (default ON): a curva exibida usa a MV calculada pelo motor REAL (MpcController,
+                                        FuzzyMpcController, FuzzyController, PidFuzzyController). Desligue para voltar ao
+                                        comportamento legado (geometria PV->faixa de operacao, descarta a MV do controller).
+                                        <LineBreak/>MvClampEnabled: quando ON, MvMin/MvMax viram InputMin/InputMax do MpcSpec (restricao
+                                        DENTRO do QP, nao so clamp externo). O MPC otimiza sabendo que nao pode sair de [MvMin, MvMax].
+                                        Aplicavel apenas a motores com MPC (MPC puro e Fuzzy+MPC).
+                                        <LineBreak/>IdealTolPct: tolerancia da zona IDEAL em % do span da PV. Antes era 5% fixo.
+                                        Ex.: IdealTolPct=5 com span=14 (pH 0-14) -> zona IDEAL = Ideal +/- 0,7.
+                                    </TextBlock>
+                                </Border>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <CheckBox Content="Usar MV do motor real (UseMotorMv)"
+                                                  IsChecked="{Binding Project.Motor.UseMotorMv}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <CheckBox Content="MvClamp no QP (MvClampEnabled)"
+                                                  IsChecked="{Binding Project.Motor.MvClampEnabled}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="IdealTolPct (%)" Style="{StaticResource Label}"/>
+                                        <TextBox Text="{Binding Project.Motor.IdealTolPct, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Visibility="{Binding Project.Motor.MvClampEnabled, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="MvMin (%) para o QP" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.MvMin, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="MvMax (%) para o QP" Style="{StaticResource Label}"/><TextBox Text="{Binding Project.Motor.MvMax, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -307,21 +367,25 @@
                                 <TextBlock Text="CAMADA FUZZY (combinacao)" Style="{StaticResource SectionTitle}"/>
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Estrategia" Style="{StaticResource Label}" VerticalAlignment="Center"/>
-                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Strategies}" SelectedItem="{Binding Project.Motor.Strategy}"/>
-                                    <TextBlock Grid.Column="3" Text="Fuzzy Gain" Style="{StaticResource Label}" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Column="4" Text="{Binding Project.Motor.FuzzyGain, UpdateSourceTrigger=LostFocus}"/>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <TextBlock Grid.Column="0" Grid.Row="0" Text="Estrategia" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" Grid.Row="0" ItemsSource="{Binding Strategies}" SelectedItem="{Binding Project.Motor.Strategy}"/>
+                                    <TextBlock Grid.Column="3" Grid.Row="0" Text="Fuzzy Gain" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="4" Grid.Row="0" Text="{Binding Project.Motor.FuzzyGain, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Grid.Column="0" Grid.Row="1" Text="Limite Aux" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Grid.Row="1" Text="{Binding Project.Motor.AuxGainLimit, UpdateSourceTrigger=LostFocus}" ToolTip="0 = auto (motor calcula G ideal). &gt;1.0 = manual: 1.8 => fator [0.2,1.8] (+-80%). 1.0 = sem influencia."/>
+                                    <TextBlock Grid.Column="3" Grid.Row="1" Grid.ColumnSpan="2" FontSize="10" Foreground="#555555" VerticalAlignment="Center" TextWrapping="Wrap">Teto do ganho das auxiliares. 0=auto; 1.8=+-80%</TextBlock>
                                 </Grid>
-                                <TextBlock FontSize="10" Foreground="#333333" TextWrapping="Wrap">Estrategias: Adaptive (ajusta erro/Kp), Supervisory (escala saida), Hybridized (ajusta SP), FeedForward (soma termo), GainScheduling (Kp/Ti dinamicos), Selector (bang-bang).</TextBlock>
+                                <TextBlock FontSize="10" Foreground="#333333" TextWrapping="Wrap">v5: motores genuinos FuzzyMpcController / PidFuzzyController. Tuning da fuzzy layer por Strategy (OutputFunction linear y=a*erro+b). PID+Fuzzy so aceita: GainScheduling, Supervisory, FeedForward, Selector.</TextBlock>
                                 <Border Background="#FFF4E5" CornerRadius="4" Padding="8" Margin="0,8,0,0" BorderBrush="#E8640C" BorderThickness="1">
                                     <TextBlock FontSize="10" Foreground="#444444" TextWrapping="Wrap">
-                                        Fuzzy Gain: quanto o fuzzy influencia o motor base. 1.0 = 100%. 0.5 = metade do efeito.
-                                        <LineBreak/>Supervisory: MV_final = MV_motor x (1 + ajuste). Fuzzy escala a saida do motor.
-                                        <LineBreak/>Adaptive: fuzzy ajusta o erro que o MPC ve (muda a agressividade).
-                                        <LineBreak/>Hybridized: fuzzy ajusta o SP alimentado ao motor (SP_eff = SP + ajuste).
-                                        <LineBreak/>FeedForward: fuzzy soma termo a MV (MV = MV_motor + ff). Tipico de PID+Fuzzy.
-                                        <LineBreak/>GainScheduling: fuzzy ajusta Kp/Ti do PID dinamicamente. Tipico de PID+Fuzzy.
-                                        <LineBreak/>Selector: fuzzy escolhe entre motor e bang-bang (min/max) conforme o erro.
+                                        Fuzzy Gain: escala a sensibilidade da fuzzy layer (coeficiente 'a'). 1.0 = 100%.
+                                        <LineBreak/>Supervisory (FuzzyMpc/PidFuzzy): fuzzyOutput vira SP do MPC/PID. b=SP, a=FuzzyGain*0.5/span.
+                                        <LineBreak/>Adaptive (FuzzyMpc): scale=fuzzyOutput/50 escala os pesos do QP. b=50, a=50*FuzzyGain/span.
+                                        <LineBreak/>GainScheduling (PidFuzzy): scale=fuzzyOutput/50 escala Kp/Ti/Td do PID. b=50, a=50*FuzzyGain/span.
+                                        <LineBreak/>Hybridized (FuzzyMpc): fuzzyOutput=centro da banda de MV, MPC clipado a ela. b=MvBias, a=FuzzyGain*(MvOpMax-MvOpMin)/2/span.
+                                        <LineBreak/>FeedForward (PidFuzzy): MV = MV_pid + fuzzyOutput. b=0, a=FuzzyGain*(OutMax-OutMin)/2/span.
+                                        <LineBreak/>Selector (FuzzyMpc/PidFuzzy): se |e|>threshold usa MPC/PID, senao usa fuzzyOutput como MV direta. b=MvBias, a=FuzzyGain*(OutMax-OutMin)/2/span.
                                     </TextBlock>
                                 </Border>
                             </StackPanel>

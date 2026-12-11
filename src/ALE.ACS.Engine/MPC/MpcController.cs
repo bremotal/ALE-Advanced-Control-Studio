@@ -39,6 +39,20 @@ public sealed class MpcController : ControllerBase
         _outputWeight = spec.OutputWeight;
     }
 
+    /// <summary>
+    /// Reinicia o histórico de MV (_uPrev) para o bias informado. Necessário quando o
+    /// controlador é usado num sweep de PV (cada ponto é independente, não uma sequência
+    /// temporal): sem isto, _uPrev persiste entre pontos e o MPC parte sempre do histórico
+    /// do ponto anterior, distorcendo a curva. Inicializar com o MvBias (ex.: 40%) centra
+    /// a MV no ponto de operação, evitando saturação artificial no limite inferior.
+    /// Preserva a Hessian H e os pesos (não chama UpdateWeights).
+    /// </summary>
+    public void Reset(double bias = 0.0)
+    {
+        for (int i = 0; i < _uPrev!.Length; i++)
+            _uPrev[i] = bias;
+    }
+
     public MpcSpec Spec => _spec;
     public Matrix? GainMatrix => ((MpcDesign)_spec.Design()).K;
 
@@ -73,13 +87,20 @@ public sealed class MpcController : ControllerBase
             g[j] = -2.0 * _outputWeight * s;
         }
 
-        // Limites de Δu: InputMin/Max - u_prev (para converter em restrição de Δu)
+        // Limites de Δu (Fase 4 v4 - correcao): os limites da TAXA de variacao (Δu) sao
+        // APENAS InputRateMin/Max. A versao anterior misturava InputMin/Max - uPrev aqui,
+        // o que e incorreto: com uPrev=0 e InputMin=15, forcaria lb[Δu]=15, impedindo Δu
+        // negativo e saturando o MPC no limite inferior. Os limites absolutos InputMin/Max
+        // da MV ja sao aplicados no clamp final (Math.Max(InputMin, Math.Min(InputMax, u))),
+        // como restricao de u, nao de Δu. Isto permite que o MPC reduza a MV quando o PV
+        // esta acima do SP (Δu negativo) e aumente quando abaixo (Δu positivo). UpdateWeights
+        // e _uPrev readonly preservados intactos.
         var lb = new double[_spec.ControlHorizon];
         var ub = new double[_spec.ControlHorizon];
         for (int i = 0; i < _spec.ControlHorizon; i++)
         {
-            lb[i] = Math.Max(_spec.InputRateMin, _spec.InputMin - _uPrev![i]);
-            ub[i] = Math.Min(_spec.InputRateMax, _spec.InputMax - _uPrev[i]);
+            lb[i] = _spec.InputRateMin;
+            ub[i] = _spec.InputRateMax;
         }
 
         // Resolve QP

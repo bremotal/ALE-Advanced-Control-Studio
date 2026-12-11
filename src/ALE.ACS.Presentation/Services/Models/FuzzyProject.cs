@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using ALE.ACS.Engine.Combination;
+using ALE.ACS.Engine.Abstractions;  // v5: CombinationStrategy migrou p/ Abstractions (mesma do FuzzyMpcController)
 
 namespace ALE.ACS.Presentation.Services.Models;
 
@@ -94,6 +94,52 @@ public class MotorParams : INotifyPropertyChanged
     /// <summary>MV (%) maxima de operacao pratica (acima disso so com auxiliar puxando).</summary>
     public double MvOpMax { get => _mvOpMax; set { _mvOpMax = value; OnP(); } }
     private double _mvOpMax = 70.0;
+
+    // ---- v5: MV do controller genuino (nao linearizacao geometrica) ----
+    // UseMotorMv=true  (default): a curva exibida usa a MV calculada pelo motor real
+    //   (MpcController, FuzzyMpcController, FuzzyController). O MapToOperatingRange
+    //   geometrico e desativado - a MV do controller ja e o resultado.
+    // UseMotorMv=false (legado): aplica MapToOperatingRange que recalcula a MV pela
+    //   geometria PV->faixa de operacao, descartando a MV do controller.
+    public bool UseMotorMv { get => _useMotorMv; set { _useMotorMv = value; OnP(); } }
+    private bool _useMotorMv = true;
+
+    // ---- v5: MvClamp como restricao computacional ----
+    // Quando MvClampEnabled=true, MvMin/MvMax sao aplicados como InputMin/InputMax do
+    // MpcSpec (restricao DENTRO do QP, nao pós-processamento). Isto faz o MPC otimizar
+    // sabendo que nao pode sair de [MvMin, MvMax] - resultado diferente de clamp externo.
+    // Quando false, usa OutMin/OutMax como limites do QP (comportamento anterior).
+    public bool MvClampEnabled { get => _mvClampEnabled; set { _mvClampEnabled = value; OnP(); } }
+    private bool _mvClampEnabled = false;
+
+    /// <summary>Limite inferior da MV para o QP quando MvClampEnabled=true.</summary>
+    public double MvMin { get => _mvMin; set { _mvMin = value; OnP(); } }
+    private double _mvMin = 15.0;
+
+    /// <summary>Limite superior da MV para o QP quando MvClampEnabled=true.</summary>
+    public double MvMax { get => _mvMax; set { _mvMax = value; OnP(); } }
+    private double _mvMax = 70.0;
+
+    // ---- v5: tolerancia da zona IDEAL (em % do span) ----
+    // Antes era 5% hardcoded no ZoneOf. Agora e configuravel: IdealTolPct=5 significa
+    // que a zona IDEAL cobre +/-5% do span em torno do Ideal.
+    public double IdealTolPct { get => _idealTolPct; set { _idealTolPct = value; OnP(); } }
+    private double _idealTolPct = 5.0;
+
+    // ---- v5.1.4: Limite de ganho das variaveis AUXILIARES (estrategia do motor) ----
+    // Campo de estrategia (equivalente ao campo do projeto antigo). Define o teto do
+    // FATOR DE GANHO multiplicativo que as auxiliares aplicam sobre a MV:
+    //   - AuxGainLimit == 0  -> AUTO: o motor calcula G ideal a partir da relacao entre
+    //                            a faixa de operacao (MvOpMin..MvOpMax) e a faixa fisica
+    //                            (OutMin..OutMax). Garante que a correcao das auxiliares
+    //                            nao ultrapasse a banda de manobra disponivel.
+    //   - AuxGainLimit > 1.0  -> MANUAL: o usuario define o teto. Ex.: 1.8 -> G = V-1 = 0.8
+    //                            -> fator em [0.2, 1.8] (ate +80% ou -80% sobre a MV).
+    //   - AuxGainLimit == 1.0 -> sem influencia (G=0, fator sempre 1.0).
+    // O Weight de cada auxiliar continua como PESO RELATIVO (como combinar auxiliares),
+    // NAO como magnitude do ganho. A magnitude vem deste campo (ou do auto-calc).
+    public double AuxGainLimit { get => _auxGainLimit; set { _auxGainLimit = value; OnP(); } }
+    private double _auxGainLimit = 0.0;  // 0 = auto (motor calcula)
 
     public double ScanSec { get => _scanSec; set { _scanSec = value; OnP(); } }
     public int CurveN { get => _curveN; set { _curveN = value; OnP(); } }

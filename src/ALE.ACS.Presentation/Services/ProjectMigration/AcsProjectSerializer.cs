@@ -117,7 +117,9 @@ internal sealed class AcsProjectDtoV2
         ControladorType = c.ControladorType.ToString(), Acao = c.Acao.ToString(),
         // Limites MV
         OutMin = c.OutMin, OutMax = c.OutMax,
-        MvBias = c.MvBias, MvOpMin = c.MvOpMin, MvOpMax = c.MvOpMax,
+        MvBias = c.MvBias, UseMvBias = c.UseMvBias, MvOpMin = c.MvOpMin, MvOpMax = c.MvOpMax,
+        // Trava hard MV (Fase 4) - persiste para sobreviver a save/load
+        MvMin = c.MvMin, MvMax = c.MvMax,
         // PID
         Kp = c.Kp, Ti = c.Ti, Td = c.Td, N = c.N,
         // MPC
@@ -156,7 +158,9 @@ internal sealed class AcsProjectDtoV2
             if (Enum.TryParse<ControladorType>(cd.ControladorType, out var ct)) c.ControladorType = ct;
             if (Enum.TryParse<ControlAction>(cd.Acao, out var ac)) c.Acao = ac;
             c.OutMin = cd.OutMin; c.OutMax = cd.OutMax;
-            c.MvBias = cd.MvBias; c.MvOpMin = cd.MvOpMin; c.MvOpMax = cd.MvOpMax;
+            c.MvBias = cd.MvBias; c.UseMvBias = cd.UseMvBias; c.MvOpMin = cd.MvOpMin; c.MvOpMax = cd.MvOpMax;
+            // Trava hard MV (Fase 4) - restaura do projeto salvo
+            c.MvMin = cd.MvMin; c.MvMax = cd.MvMax;
             c.Kp = cd.Kp; c.Ti = cd.Ti; c.Td = cd.Td; c.N = cd.N;
             c.PredictionHorizon = cd.PredictionHorizon; c.ControlHorizon = cd.ControlHorizon;
             c.OutputWeight = cd.OutputWeight; c.InputWeight = cd.InputWeight;
@@ -206,8 +210,13 @@ internal sealed class ToConfigDto
     public double OutMin { get; set; } = 0.0;
     public double OutMax { get; set; } = 100.0;
     public double MvBias { get; set; } = 40.0;
+    public bool UseMvBias { get; set; } = false;
     public double MvOpMin { get; set; } = 15.0;
     public double MvOpMax { get; set; } = 70.0;
+    // Trava hard da MV (Fase 4) - sem isto, projetos salvos perdiam MvMin/MvMax
+    // e a trava sumia ao recarregar.
+    public double MvMin { get; set; } = 0.0;
+    public double MvMax { get; set; } = 100.0;
     public double Kp { get; set; } = 2.0;
     public double Ti { get; set; } = 8.0;
     public double Td { get; set; } = 1.5;
