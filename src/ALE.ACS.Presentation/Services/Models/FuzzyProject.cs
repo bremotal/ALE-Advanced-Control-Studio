@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using ALE.ACS.Engine.Abstractions;  // v5: CombinationStrategy migrou p/ Abstractions (mesma do FuzzyMpcController)
+using ALE.ACS.Engine.Fuzzy.Inference;                 // v5.2: InferenceEngineType (Sugeno/Mamdani)
+using ALE.ACS.Engine.Fuzzy.Defuzzification;   // v5.2: DefuzzificationMethod
 
 namespace ALE.ACS.Presentation.Services.Models;
 
@@ -13,6 +15,23 @@ public enum TesterMotor
     PidPuro,
     FuzzyMpc,
     PidFuzzy
+}
+
+/// <summary>
+/// Forma das funcoes de membresia da camada fuzzy (v5.2, decisao 6.1: as 6
+/// formas mais uteis para curva de controle; o engine suporta mais classes,
+/// expostas em rodadas futuras sem mudanca de UI).
+/// </summary>
+public enum MfShape
+{
+    Triangular,
+    Trapezoidal,
+    Gaussian,
+    Bell,
+    /// <summary>Bump suave (par de sigmoides) - nao e particao classica.</summary>
+    Sigmoid,
+    /// <summary>DOG invertida normalizada (bump) - nao e particao classica.</summary>
+    GaussianDerivative
 }
 
 /// <summary>
@@ -67,6 +86,24 @@ public class MotorParams : INotifyPropertyChanged
     public CombinationStrategy Strategy { get => _strategy; set { _strategy = value; OnP(); } }
     public double FuzzyGain { get => _fuzzyGain; set { _fuzzyGain = value; OnP(); } }
     public int NTerms { get => _nTerms; set { _nTerms = value; OnP(); } }
+
+    // ---- v5.2: Camada fuzzy configuravel (decisoes 6.1/6.2/6.3) ----
+    // FuzzyType: Sugeno (default, mapa afim auditavel; D2: NTerms nao altera o
+    //   mapa Sugeno no engine atual) ou Mamdani (consequentes por termo,
+    //   derivados do tuning Sugeno; defuzzificador escolhido).
+    // MfShape: forma das NTerms funcoes de membresia distribuidas no span do erro.
+    // NTerms: 3-9 (clamp no engine e no DTO; decisao 6.2 - manual, sem auto-sugestao).
+    // Defuzzifier: usado apenas quando FuzzyType=Mamdani. Motor de combinacao
+    //   (FuzzyMpc/PidFuzzy) restrito a Centroid/Bisector (decisao 6.3); MOM/SOM/LOM
+    //   apenas no Fuzzy Puro. Bisector/SOM/LOM sem implementacao no engine (D2)
+    //   -> coercao para Centroid com [AVISO] no log.
+    private InferenceEngineType _fuzzyType = InferenceEngineType.Sugeno;
+    private MfShape _mfShape = MfShape.Triangular;
+    private DefuzzificationMethod _defuzzifier = DefuzzificationMethod.Centroid;
+
+    public InferenceEngineType FuzzyType { get => _fuzzyType; set { _fuzzyType = value; OnP(); } }
+    public MfShape MfShape { get => _mfShape; set { _mfShape = value; OnP(); } }
+    public DefuzzificationMethod Defuzzifier { get => _defuzzifier; set { _defuzzifier = value; OnP(); } }
 
     /// <summary>Acao do controlador: Direta (MV sobe quando PV baixo) ou Reversa (MV sobe quando PV alto).</summary>
     public ControlAction Action { get => _action; set { _action = value; OnP(); } }

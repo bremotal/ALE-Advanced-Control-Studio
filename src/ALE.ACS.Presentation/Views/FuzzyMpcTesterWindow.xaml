@@ -46,7 +46,7 @@
                               SelectedItem="{Binding Project.SelectedMotor}"
                               SelectionChanged="Motor_SelectionChanged"/>
                     <ComboBox Width="150" Margin="0,0,8,0"
-                              ItemsSource="{Binding Strategies}"
+                              ItemsSource="{Binding StrategiesForMotor}"
                               SelectedItem="{Binding Project.Motor.Strategy}"
                               Visibility="{Binding IsCombination, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="Abrir" Style="{StaticResource BtnGhost}" Margin="3,0" Click="BtnLoadProject_Click" ToolTip="Abrir projeto .json"/>
@@ -346,7 +346,9 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <CheckBox Content="MvClamp no QP (MvClampEnabled)"
-                                                  IsChecked="{Binding Project.Motor.MvClampEnabled}" FontSize="11"/>
+                                                  IsChecked="{Binding Project.Motor.MvClampEnabled}" FontSize="11"
+                                                  IsEnabled="{Binding IsMpcFamily}"
+                                                  ToolTip="Aplicavel apenas a motores com MPC (MPC puro e Fuzzy+MPC)."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">
                                         <TextBlock Text="IdealTolPct (%)" Style="{StaticResource Label}"/>
@@ -362,6 +364,39 @@
                         </Border>
 
                         <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                                Visibility="{Binding IsFuzzyLayerVisible, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="CONFIGURACAO DA CAMADA FUZZY (v5.2)" Style="{StaticResource SectionTitle}"/>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Tipo de inferencia" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding FuzzyTypes}" SelectedItem="{Binding Project.Motor.FuzzyType}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Forma das MFs (MfShape)" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding MfShapes}" SelectedItem="{Binding Project.Motor.MfShape}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="NTerms (3-9)" Style="{StaticResource Label}"/>
+                                        <TextBox Text="{Binding Project.Motor.NTerms, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Defuzzificador (só Mamdani)" Style="{StaticResource Label}"/>
+                                        <ComboBox ItemsSource="{Binding DefuzzifierOptions}" SelectedItem="{Binding Project.Motor.Defuzzifier}"
+                                                  IsEnabled="{Binding IsMamdani}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock FontSize="10" Foreground="#333333" TextWrapping="Wrap">v5.2: Sugeno é o default (mapa afim auditável). Mamdani: consequentes derivados do tuning Sugeno; motor de combinação restrito a Centroid/Bisector (decisão 6.3); MOM apenas no Fuzzy Puro; Bisector/SOM/LOM sem implementação no engine e são convertidos para Centroid com [AVISO].</TextBlock>
+                                <TextBlock FontSize="10" Foreground="#333333" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Visibility="{Binding IsMamdaniCombination, Converter={StaticResource BoolToVis}}">Mamdani em motor de combinação: revalide a curva (monotonicidade/descontinuidade) antes de exportar ao PLC.</TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10"
                                 Visibility="{Binding IsCombination, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <TextBlock Text="CAMADA FUZZY (combinacao)" Style="{StaticResource SectionTitle}"/>
@@ -369,7 +404,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <TextBlock Grid.Column="0" Grid.Row="0" Text="Estrategia" Style="{StaticResource Label}" VerticalAlignment="Center"/>
-                                    <ComboBox Grid.Column="1" Grid.Row="0" ItemsSource="{Binding Strategies}" SelectedItem="{Binding Project.Motor.Strategy}"/>
+                                    <ComboBox Grid.Column="1" Grid.Row="0" ItemsSource="{Binding StrategiesForMotor}" SelectedItem="{Binding Project.Motor.Strategy}"/>
                                     <TextBlock Grid.Column="3" Grid.Row="0" Text="Fuzzy Gain" Style="{StaticResource Label}" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="4" Grid.Row="0" Text="{Binding Project.Motor.FuzzyGain, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBlock Grid.Column="0" Grid.Row="1" Text="Limite Aux" Style="{StaticResource Label}" VerticalAlignment="Center"/>

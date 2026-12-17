@@ -8,6 +8,8 @@ using ALE.ACS.Engine.Fuzzy.Inference;
 using ALE.ACS.Engine.Fuzzy.MembershipFunctions;
 using ALE.ACS.Engine.Fuzzy.Rules;
 using ALE.ACS.Engine.Fuzzy.Variables;
+using ALE.ACS.Engine.Fuzzy.Defuzzification;   // v5.2: IDefuzzifier, CentroidDefuzzifier, MeanOfMaximumDefuzzifier
+using ALE.ACS.Engine.Fuzzy.Types;             // v5.2: MembershipPoint (MFs amostradas em PWL)
 using ALE.ACS.Engine.FuzzyMpc;
 using ALE.ACS.Engine.Mpc;
 using ALE.ACS.Engine.PidFuzzy;   // v5.1: API nova do PidFuzzy (FuzzyLayer + PidLayer + Strategy)
@@ -32,7 +34,7 @@ namespace ALE.ACS.Presentation.Services;
 ///
 /// v5: Usa os motores REAIS da API nova:
 ///   - MpcController (com Reset(bias) por ponto do sweep)
-///   - FuzzyController (Sugeno de 3 termos, instancia real do engine fuzzy)
+///   - FuzzyController (Sugeno/Mamdani com FuzzyType/MfShape/NTerms/Defuzzifier configuraveis)
 ///   - FuzzyMpcController (genuíno: FuzzyLayer + MpcLayer + Strategy)
 ///   - PidFuzzyController (genuíno: FuzzyLayer + PidLayer + Strategy)
 /// A camada Combination antiga (FuzzyGainScheduler, FuzzyMpcSpec.InnerMpc) foi removida.
@@ -173,7 +175,7 @@ public static class LinearizerEngine
     {
         var (spVar, mvVar, pvVar) = BuildProcessVariables(p, main, sp);
         // Fuzzy puro: strategy "virtual" Selector (saida = MV direta, b=MvBias)
-        var fuzzy = BuildFuzzyController(main, p.Name + "_Fuzzy", CombinationStrategy.Selector, p.Motor, sp);
+        var fuzzy = BuildFuzzyController(main, p.Name + "_Fuzzy", CombinationStrategy.Selector, p.Motor, sp, isCombinationMotor: false, r);
 
         var pvArr = BuildSweepRange(main, p.Motor.CurveN, p.Motor.ExtendCurve);
         var mvArr = new double[pvArr.Length];
@@ -197,11 +199,12 @@ public static class LinearizerEngine
             Zone = ZoneOf(pvVal, main, p.Motor)
         }).ToList();
 
+        ValidateFuzzyCurve(curve, r);   // v5.2: validador pos-sweep (todo motor com fuzzy)
         if (!p.Motor.UseMotorMv) curve = MapToOperatingRange(curve, main, p.Motor);
         curve = ApplyAuxiliaryInfluence(curve, p, main, r);
         r.MainCurve.AddRange(curve);
         r.Linearizers.Add(ToLinearizer("Fuzzy_Main", "FUZZY", curve, main, p.Motor));
-        r.Messages.Add($"Fuzzy Puro (FuzzyController Sugeno real): {fuzzy.Rules.Count} regras | SP={sp:F3} | MV=[{p.Motor.OutMin:F1},{p.Motor.OutMax:F1}] | acao={p.Motor.Action} | engine={fuzzy.EngineType} | saida=MV direta (b=MvBias={p.Motor.MvBias:F1})");
+        r.Messages.Add($"Fuzzy Puro (FuzzyController {fuzzy.EngineType} real): {fuzzy.Rules.Count} regras | NTerms={Math.Clamp(p.Motor.NTerms, 3, 9)} | MfShape={p.Motor.MfShape} | SP={sp:F3} | MV=[{p.Motor.OutMin:F1},{p.Motor.OutMax:F1}] | acao={p.Motor.Action} | saida=MV direta (b=MvBias={p.Motor.MvBias:F1})");
     }
 
     // ================================================================
@@ -229,7 +232,7 @@ public static class LinearizerEngine
         };
 
         // FuzzyLayer real (FuzzyController) - TUNED por Strategy
-        var fuzzyLayer = BuildFuzzyController(main, p.Name + "_FuzzyMpc_Fuzzy", p.Motor.Strategy, p.Motor, sp);
+        var fuzzyLayer = BuildFuzzyController(main, p.Name + "_FuzzyMpc_Fuzzy", p.Motor.Strategy, p.Motor, sp, isCombinationMotor: true, r);
 
         // FuzzyMpcSpec real (API nova)
         var fuzzyMpcSpec = new FuzzyMpcSpec
@@ -246,6 +249,7 @@ public static class LinearizerEngine
         r.StrategyName = fuzzyMpcSpec.Strategy.ToString();
         // Reset do MpcLayer interno antes de cada ponto (sweep independente)
         var curve = SweepPv(controller, p, main, sp, mvVar.Name, r, resetBias: p.Motor.MvBias, resetTarget: controller.MpcLayer);
+        ValidateFuzzyCurve(curve, r);   // v5.2: validador pos-sweep (todo motor com fuzzy)
         if (p.Motor.Action == ControlAction.Reversa) curve = ApplyAction(curve, p.Motor.Action);
         if (!p.Motor.UseMotorMv) curve = MapToOperatingRange(curve, main, p.Motor);
         curve = ApplyAuxiliaryInfluence(curve, p, main, r);
@@ -282,7 +286,7 @@ public static class LinearizerEngine
         }
 
         // FuzzyLayer real (FuzzyController) - TUNED por Strategy
-        var fuzzyLayer = BuildFuzzyController(main, p.Name + "_PidFuzzy_Fuzzy", strategy, p.Motor, sp);
+        var fuzzyLayer = BuildFuzzyController(main, p.Name + "_PidFuzzy_Fuzzy", strategy, p.Motor, sp, isCombinationMotor: true, r);
 
         // PidFuzzySpec real (API nova)
         var pidFuzzySpec = new PidFuzzySpec
@@ -298,6 +302,7 @@ public static class LinearizerEngine
 
         r.StrategyName = pidFuzzySpec.Strategy.ToString();
         var curve = SweepPv(controller, p, main, sp, mvVar.Name, r, resetBias: p.Motor.MvBias);
+        ValidateFuzzyCurve(curve, r);   // v5.2: validador pos-sweep (todo motor com fuzzy)
         if (p.Motor.Action == ControlAction.Reversa) curve = ApplyAction(curve, p.Motor.Action);
         if (!p.Motor.UseMotorMv) curve = MapToOperatingRange(curve, main, p.Motor);
         curve = ApplyAuxiliaryInfluence(curve, p, main, r);
@@ -758,95 +763,270 @@ public static class LinearizerEngine
     /// erro esta no centro de um triangulo, aquela regra domina; nas bordas, duas
     /// regras se misturam. O resultado e uma transicao suave (interpolacao fuzzy).
     /// </summary>
+    // ================================================================
+    //  FABRICA DA CAMADA FUZZY (v5.2: FuzzyType/MfShape/NTerms/Defuzzifier)
+    // ================================================================
+    /// <summary>
+    /// v5.2: Constroi a camada fuzzy respeitando os 4 campos novos do MotorParams
+    /// (FuzzyType, MfShape, NTerms, Defuzzifier) e os guard-rails da decisao 6.3.
+    ///
+    /// Tiling (D3): dominio do erro = [-span, +span] (span = Max-Min da principal).
+    /// Centros RECOLHIDOS d=(2*span)/(NTerms+1) das bordas (c_i = eMin + (i+1)*d),
+    /// largura base d - reproduz EXATAMENTE as 3 MFs triangulares atuais quando
+    /// NTerms=3 (regressao R1: curva identica).
+    ///
+    /// Sugeno: caminho v5.1 inalterado - UMA OutputFunction linear y=a*erro+b
+    /// compartilhada (D2: o SugenoInferenceEngine avalia f(x) do erro crisp; com
+    /// funcao compartilhada, o valor e f(x) para QUALQUER NTerms - o mapa Sugeno
+    /// permanece afim; saturacao de fato so via Mamdani ou Sugeno por-regra futuro).
+    ///
+    /// Mamdani: universo de saida DERIVADO do proprio tuning (pacote 3.2):
+    ///   anchor u_i = a*errNorm*c_i + b  (OutputFunction avaliada nos centros);
+    ///   consequente_i = triangular centrada em u_i, meia-largura = maior espacamento
+    ///   entre anchors vizinhos (fallback se degenerado). Regras i->i.
+    ///   Defuzzificador escolhido com guard-rail (ResolveDefuzzifier).
+    /// </summary>
     private static FuzzyController BuildFuzzyController(
-        FuzzyVariable main, string name, CombinationStrategy strategy, MotorParams motor, double sp)
+        FuzzyVariable main, string name, CombinationStrategy strategy, MotorParams motor, double sp,
+        bool isCombinationMotor, CalcResult r)
     {
         var span = main.Max - main.Min;
         if (span <= 1e-9) span = 1.0;
 
-        // Variavel de entrada (e tambem "saida" para o consequent): "error".
+        int nTerms = Math.Clamp(motor.NTerms, 3, 9);
+        if (nTerms != motor.NTerms)
+            r.Messages.Add($"[AVISO] NTerms={motor.NTerms} fora da faixa 3-9; usando {nTerms} (decisao 6.2).");
+
+        double eMin = -span, eMax = span;
+        double d = (eMax - eMin) / (nTerms + 1);
+        var centers = new double[nTerms];
+        for (int i = 0; i < nTerms; i++) centers[i] = eMin + (i + 1) * d;
+
+        var termNames = nTerms == 3
+            ? new[] { "Negativo", "Zero", "Positivo" }
+            : Enumerable.Range(1, nTerms).Select(k => "M" + k).ToArray();
+
+        // Variavel de entrada (e tambem "saida" para o consequent Sugeno): "error".
         // Usa o tipo do ENGINE (EngineFuzzyVariable), nao o modelo do tester.
         var errorVar = new EngineFuzzyVariable("error");
-        errorVar.AddTerm(new FuzzyTerm("Negativo", new TriangularMembershipFunction(-span, -span / 2.0, 0.0)));
-        errorVar.AddTerm(new FuzzyTerm("Zero", new TriangularMembershipFunction(-span / 2.0, 0.0, span / 2.0)));
-        errorVar.AddTerm(new FuzzyTerm("Positivo", new TriangularMembershipFunction(0.0, span / 2.0, span)));
+        for (int i = 0; i < nTerms; i++)
+            errorVar.AddTerm(new FuzzyTerm(termNames[i],
+                BuildMembershipFunction(motor.MfShape, termNames[i], centers[i], d, i, nTerms, eMin, eMax)));
 
-        // Tuning: (a, b) por Strategy. y = a*erro + b.
+        // Tuning: (a, b) por Strategy - IDENTICO ao v5.1 (ninguem muda aqui).
         // a = sensibilidade (quanto a fuzzy move a saida por unidade de erro).
-        //     Usa FuzzyGain como escala global e normaliza pelo span da PV.
         // b = valor neutro (saida quando erro=0).
         double a, b;
         double errNorm = 1.0 / span;  // normaliza erro para ~[-1,+1] quando PV varia na faixa
         switch (strategy)
         {
             case CombinationStrategy.Supervisory:
-                // fuzzyOutput vira SP do MPC/PID. Neutro -> sp.
-                // erro>0 (PV<SP) -> fuzzySP > sp (MPC persegue SP maior -> MV sobe -> PV sobe).
-                a = motor.FuzzyGain * 0.5;       // erro normalizado [0,1] -> deslocamento [0, 0.5*FuzzyGain]*span
+                a = motor.FuzzyGain * 0.5;       // erro normalizado -> deslocamento [0, 0.5*FuzzyGain]*span
                 b = sp;
                 break;
 
             case CombinationStrategy.Adaptive:
             case CombinationStrategy.GainScheduling:
-                // scale = fuzzyOutput/50. Neutro (erro=0) -> 50 (scale 1.0).
-                // erro>0 -> 100 (scale 2.0, MPC/PID mais agressivo). erro<0 -> 0 (scale 0.01, clamp).
-                a = 50.0 * motor.FuzzyGain;      // erro normalizado [0,1] -> [0, 50*FuzzyGain]
+                a = 50.0 * motor.FuzzyGain;      // scale = fuzzyOutput/50, neutro -> 50
                 b = 50.0;
                 break;
 
             case CombinationStrategy.Hybridized:
-                // fuzzyOutput = centro da banda de MV. Neutro -> MvBias.
-                // erro>0 -> MvOpMax (banda centrada alta). erro<0 -> MvOpMin.
                 var mvHalfOp = (motor.MvOpMax - motor.MvOpMin) / 2.0;
-                a = motor.FuzzyGain * mvHalfOp;  // erro normalizado [0,1] -> [0, FuzzyGain*mvHalfOp]
+                a = motor.FuzzyGain * mvHalfOp;  // centro da banda de MV
                 b = motor.MvBias;
                 break;
 
             case CombinationStrategy.FeedForward:
-                // fuzzyOutput somado a MV do PID (mv = pidMv + fuzzyOutput).
-                // Neutro -> 0 (sem offset). erro>0 -> +metade do span da MV.
                 var mvHalfPhys = (motor.OutMax - motor.OutMin) / 2.0;
-                a = motor.FuzzyGain * mvHalfPhys;
+                a = motor.FuzzyGain * mvHalfPhys; // offset somado a MV do PID
                 b = 0.0;
                 break;
 
             case CombinationStrategy.Selector:
-                // fuzzyOutput = MV direta quando selecionada (|e|<=threshold).
-                // Neutro -> MvBias. erro>0 -> OutMax. erro<0 -> OutMin.
                 var mvHalfPhys2 = (motor.OutMax - motor.OutMin) / 2.0;
-                a = motor.FuzzyGain * mvHalfPhys2;
+                a = motor.FuzzyGain * mvHalfPhys2; // MV direta quando selecionada
                 b = motor.MvBias;
                 break;
 
             default:
-                // Fallback: saida normalizada ~[-1,+1], caller interpreta.
                 a = motor.FuzzyGain;
                 b = 0.0;
                 break;
         }
 
-        // errNorm normaliza o erro (PV varia no span) para ~[-1,+1]. Multiplicar por
-        // errNorm converte "erro bruto" em "erro normalizado", depois (a,b) escalam.
-        var outputFn = new SugenoOutputFunction(SugenoOutputType.Linear, a * errNorm, b);
-        var engine = new SugenoInferenceEngine(outputFn);
+        var rules = new List<FuzzyRule>(nTerms);
 
-        // Regras: antecedent e consequent ambos referenciam errorVar.
-        var rules = new List<FuzzyRule>
+        if (motor.FuzzyType == InferenceEngineType.Sugeno)
         {
-            new(new[] { new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Negativo")) },
-                FuzzyOperator.And,
-                new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Negativo"))),
-            new(new[] { new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Zero")) },
-                FuzzyOperator.And,
-                new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Zero"))),
-            new(new[] { new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Positivo")) },
-                FuzzyOperator.And,
-                new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == "Positivo"))),
-        };
+            // Caminho v5.1 inalterado: UMA OutputFunction linear compartilhada.
+            var outputFn = new SugenoOutputFunction(SugenoOutputType.Linear, a * errNorm, b);
+            var sugeno = new SugenoInferenceEngine(outputFn);
+            for (int i = 0; i < nTerms; i++)
+            {
+                var ant = new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == termNames[i]));
+                rules.Add(new(new[] { ant }, FuzzyOperator.And, ant));
+            }
+            return new FuzzyController(name, new List<EngineFuzzyVariable> { errorVar }, errorVar, rules, sugeno);
+        }
 
-        // FuzzyController exige output != null; passamos errorVar (a fuzzy layer e
-        // Sugeno, saida crisp via OutputFunction, nao usa outputVar para defuzzificacao).
-        return new FuzzyController(name, new List<EngineFuzzyVariable> { errorVar }, errorVar, rules, engine);
+        // ---- Mamdani: consequentes derivados do tuning Sugeno (pacote 3.2) ----
+        var anchors = new double[nTerms];
+        for (int i = 0; i < nTerms; i++) anchors[i] = a * errNorm * centers[i] + b;
+        double maxGap = 0.0;
+        for (int i = 1; i < nTerms; i++) maxGap = Math.Max(maxGap, Math.Abs(anchors[i] - anchors[i - 1]));
+        double hw = maxGap > 1e-9 ? maxGap : Math.Max(1.0, Math.Abs(b) * 0.1 + 1.0);
+        if (maxGap <= 1e-9)
+            r.Messages.Add("[AVISO] Ancoras Mamdani degeneradas (ganho efetivo 0); meia-largura fallback nos consequentes.");
+
+        var outputVar = new EngineFuzzyVariable("mv_out");
+        var outTerms = new FuzzyTerm[nTerms];
+        for (int i = 0; i < nTerms; i++)
+        {
+            outTerms[i] = new FuzzyTerm(termNames[i],
+                new TriangularMembershipFunction(anchors[i] - hw, anchors[i], anchors[i] + hw));
+            outputVar.AddTerm(outTerms[i]);
+        }
+        for (int i = 0; i < nTerms; i++)
+        {
+            rules.Add(new(
+                new[] { new FuzzyClause(errorVar, errorVar.Terms.First(t => t.Name == termNames[i])) },
+                FuzzyOperator.And,
+                new FuzzyClause(outputVar, outTerms[i])));
+        }
+
+        var mamdani = new MamdaniInferenceEngine();
+        var defuzz = ResolveDefuzzifier(motor, isCombinationMotor, r);
+        return new FuzzyController(name, new List<EngineFuzzyVariable> { errorVar }, outputVar, rules, mamdani, defuzz);
+    }
+
+    /// <summary>
+    /// v5.2: Uma MF do MfShape escolhido, posicionada no centro c com passo d.
+    /// Triangular/Trapezoidal/Gaussian/Bell usam as classes do engine; Sigmoid (bump =
+    /// par de sigmoides) e GaussianDerivative (DOG invertida) nao existem como classe
+    /// no engine (D2) e sao amostradas em PiecewiseLinearMembershipFunction.
+    /// </summary>
+    private static IMembershipFunction BuildMembershipFunction(
+        MfShape shape, string termName, double c, double d, int index, int n, double eMin, double eMax)
+    {
+        switch (shape)
+        {
+            case MfShape.Triangular:
+                return new TriangularMembershipFunction(c - d, c, c + d);
+            case MfShape.Trapezoidal:
+                // v5.2.1: o construtor do engine exige a < b <= c < d (lanca ArgumentException
+                // caso contrario). As bordas usavam (eMin, eMin, ...) e (..., eMax, eMax), que
+                // violam a < b / c < d e quebrariam em RUNTIME ao escolher Trapezoidal.
+                // A rampa externa agora acontece fora do dominio [-span, +span]: dentro do
+                // dominio o platoo chega na borda com mu=1, exatamente como era a intencao.
+                return index == 0
+                    ? new TrapezoidalMembershipFunction(eMin - d, eMin, c + 0.3 * d, c + d)
+                    : index == n - 1
+                        ? new TrapezoidalMembershipFunction(c - d, c - 0.3 * d, eMax, eMax + d)
+                        : new TrapezoidalMembershipFunction(c - d, c - 0.3 * d, c + 0.3 * d, c + d);
+            case MfShape.Gaussian:
+                return new GaussianMembershipFunction(termName, c, d / 2.0);
+            case MfShape.Bell:
+                return new GeneralizedBellMembershipFunction(termName, d / 2.0, 2.0, c);
+            case MfShape.Sigmoid:
+            case MfShape.GaussianDerivative:
+                return SampledBump(shape, termName, c, d, index, n, eMin, eMax);
+            default:
+                return new TriangularMembershipFunction(c - d, c, c + d);
+        }
+    }
+
+    /// <summary>
+    /// v5.2: Formas bump sem classe pronta no engine, amostradas em PWL (41 pontos).
+    /// Sigmoid (par): SigPair(c,k,h) = s(k,x-(c-esq)) * s(k,(c+dir)-x), s(k,u)=1/(1+e^-ku);
+    ///   na 1a/ultima MF o lado externo abre (platoo ate a borda do span). k=6/d, h=0.9d.
+    /// GaussianDerivative (DOG invertida/normalizada): clamp01((1-(u/s)^2)*e^(-(u/s)^2/2)),
+    ///   u=x-c, s=d/1.8. Ambas tem comportamento de bump/assinatura, nao de particao.
+    /// </summary>
+    private static PiecewiseLinearMembershipFunction SampledBump(
+        MfShape shape, string termName, double c, double d, int index, int n, double eMin, double eMax)
+    {
+        const int pts = 40;
+        double k = 6.0 / d, h = 0.9 * d, sigma = d / 1.8;
+        double Sig(double u) => 1.0 / (1.0 + Math.Exp(-k * u));
+        var points = new List<MembershipPoint>(pts + 1);
+        for (int j = 0; j <= pts; j++)
+        {
+            double x = eMin + (eMax - eMin) * j / pts;
+            double y;
+            if (shape == MfShape.Sigmoid)
+            {
+                double leftC = index == 0 ? eMin - 2.0 * d : c - h;    // borda abre o lado externo
+                double rightC = index == n - 1 ? eMax + 2.0 * d : c + h;
+                y = Sig(x - leftC) * Sig(rightC - x);
+            }
+            else
+            {
+                double u = (x - c) / sigma;
+                y = (1.0 - u * u) * Math.Exp(-u * u / 2.0);
+            }
+            points.Add(new MembershipPoint(x, Math.Clamp(y, 0.0, 1.0)));
+        }
+        return new PiecewiseLinearMembershipFunction(termName, points);
+    }
+
+    /// <summary>
+    /// v5.2: Guard-rail do defuzzificador (decisao 6.3 + D2).
+    /// Motor de combinacao (FuzzyMpc/PidFuzzy): MOM -> Centroid com [AVISO].
+    /// Bisector/SOM/LOM: sem implementacao no engine (so existem Centroid e MOM) ->
+    /// Centroid com [AVISO]. MOM e de fato executado apenas no Fuzzy Puro.
+    /// </summary>
+    private static IDefuzzifier ResolveDefuzzifier(MotorParams motor, bool isCombinationMotor, CalcResult r)
+    {
+        var chosen = motor.Defuzzifier;
+        switch (chosen)
+        {
+            case DefuzzificationMethod.Centroid:
+                return new CentroidDefuzzifier();
+            case DefuzzificationMethod.MeanOfMaximum:
+                if (!isCombinationMotor) return new MeanOfMaximumDefuzzifier();
+                r.Messages.Add("[AVISO] MeanOfMaximum indisponivel em motor de combinacao; coerido para Centroid (decisao 6.3).");
+                return new CentroidDefuzzifier();
+            default:
+                r.Messages.Add($"[AVISO] Defuzzificador {chosen} sem implementacao no engine (D2: so Centroid e MeanOfMaximum); usando Centroid.");
+                return new CentroidDefuzzifier();
+        }
+    }
+
+    /// <summary>
+    /// v5.2: Validador de curva PV-&gt;MV pos-sweep (pacote 3.4) - todo motor com fuzzy
+    /// (FuzzyPuro, FuzzyMpc, PidFuzzy). Avisa; nao bloqueia - o engenheiro decide.
+    /// Detecta saltos (&gt;5x a mediana dos deltas) e inversoes de sentido vs tendencia
+    /// dominante. Limiar robusto a rampas densas; tol = resolucao numerica.
+    /// </summary>
+    private static void ValidateFuzzyCurve(List<MpcPoint> curve, CalcResult r)
+    {
+        if (curve.Count < 3) return;
+        var mv = curve.Select(c => c.Mv).Where(v => !double.IsNaN(v)).ToList();
+        if (mv.Count < 3) return;
+
+        var dd = new List<double>(mv.Count);
+        for (int i = 1; i < mv.Count; i++) dd.Add(mv[i] - mv[i - 1]);
+
+        const double tol = 1e-6;
+        var abs = dd.Select(v => Math.Abs(v)).Where(v => v > tol).OrderBy(v => v).ToList();
+        double med = abs.Count > 0 ? abs[abs.Count / 2] : 0.0;
+        double dom = Math.Sign(dd.Sum());
+
+        int flips = 0, jumps = 0;
+        for (int i = 0; i < dd.Count; i++)
+        {
+            double mag = Math.Abs(dd[i]);
+            if (mag > 5 * med + tol)
+            {
+                jumps++;
+                if (jumps <= 3)
+                    r.Messages.Add($"[AVISO] Possivel descontinuidade na curva fuzzy: salto de {dd[i]:G3} entre os pontos {i + 1}-{i + 2} (5x mediana={5 * med:G3}).");
+            }
+            else if (Math.Sign(dd[i]) != 0 && Math.Sign(dd[i]) != dom) flips++;
+        }
+        if (flips > 0)
+            r.Messages.Add($"[AVISO] Curva fuzzy nao monotona em {flips} trecho(s) - conferir sentido da acao (Reversa) e o defuzzificador (MOM pode saltar).");
     }
 
     /// <summary>

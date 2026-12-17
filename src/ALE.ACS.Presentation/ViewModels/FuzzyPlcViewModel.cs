@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
 using ALE.ACS.Engine.Abstractions;  // v5: CombinationStrategy migrou p/ Abstractions
+using ALE.ACS.Engine.Fuzzy.Inference;                   // v5.2: InferenceEngineType (Sugeno/Mamdani)
+using ALE.ACS.Engine.Fuzzy.Defuzzification;   // v5.2: DefuzzificationMethod
 using ALE.ACS.Presentation.Services;
 using ALE.ACS.Presentation.Services.Models;
 using Microsoft.Win32;
@@ -22,7 +24,28 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
     private Linearizer? _selectedLin;
     private string _lastMessage = "";
 
-    public FuzzyProject Project { get => _project; set { _project = value; OnP(); OnP(nameof(HasVars)); OnP(nameof(MotorName)); } }
+    public FuzzyProject Project
+    {
+        get => _project;
+        set
+        {
+            if (_project is not null) _project.Motor.PropertyChanged -= Motor_PropertyChanged;
+            _project = value;
+            OnP(); OnP(nameof(HasVars)); OnP(nameof(MotorName));
+            if (_project is not null) _project.Motor.PropertyChanged += Motor_PropertyChanged;
+        }
+    }
+
+    // v5.2 (Etapa 3): refresh das propriedades da CAMADA FUZZY quando campos do
+    // motor mudam (FuzzyType -> IsMamdani/DefuzzifierOptions).
+    private void Motor_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MotorParams.FuzzyType) or nameof(MotorParams.Defuzzifier))
+        {
+            OnP(nameof(IsMamdani));
+            OnP(nameof(DefuzzifierOptions));
+        }
+    }
     public CalcResult? Result { get => _result; set { _result = value; OnP(); OnP(nameof(HasResult)); LoadResultData(); } }
     public string Status { get => _status; set { _status = value; OnP(); } }
     public FuzzyVariable? SelectedVar
@@ -73,6 +96,43 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
         CombinationStrategy.GainScheduling, CombinationStrategy.Selector
     };
 
+    // v5.2 (Etapa 0.2, decisao 6.5): as 4 aceitas pelo CalcPidFuzzy (handoff §3.4).
+    private static readonly CombinationStrategy[] StrategiesPidFuzzy =
+    {
+        CombinationStrategy.GainScheduling, CombinationStrategy.Supervisory,
+        CombinationStrategy.FeedForward, CombinationStrategy.Selector
+    };
+
+    /// <summary>Estrategias filtradas pelo motor selecionado (v5.2): PidFuzzy so
+    /// mostra as 4 aceitas pelo engine; os demais mostram as 6.</summary>
+    public CombinationStrategy[] StrategiesForMotor =>
+        Project.SelectedMotor == TesterMotor.PidFuzzy ? StrategiesPidFuzzy : Strategies;
+
+    // v5.2 (Etapas 1/3): opcoes da CAMADA FUZZY.
+    public InferenceEngineType[] FuzzyTypes => new[] { InferenceEngineType.Sugeno, InferenceEngineType.Mamdani };
+
+    public MfShape[] MfShapes => new[]
+    {
+        MfShape.Triangular, MfShape.Trapezoidal, MfShape.Gaussian,
+        MfShape.Bell, MfShape.Sigmoid, MfShape.GaussianDerivative
+    };
+
+    /// <summary>Card CAMADA FUZZY visivel so onde existe camada fuzzy (v5.2).</summary>
+    public bool IsFuzzyLayerVisible => IsCombination || IsFuzzyPuro;
+
+    public bool IsMamdani => Project.Motor.FuzzyType == InferenceEngineType.Mamdani;
+
+    public bool IsMamdaniCombination => IsMamdani && IsCombination;
+
+    /// <summary>Defuzzificadores por motor (decisao 6.3 + D2): combinacao so
+    /// Centroid/Bisector; Fuzzy Puro recebe as 5 (Bisector/SOM/LOM sao coeridos
+    /// para Centroid no engine, pois sem implementacao - ver log).</summary>
+    public DefuzzificationMethod[] DefuzzifierOptions => IsCombination
+        ? new[] { DefuzzificationMethod.Centroid, DefuzzificationMethod.Bisector }
+        : new[] { DefuzzificationMethod.Centroid, DefuzzificationMethod.Bisector,
+                  DefuzzificationMethod.MeanOfMaximum, DefuzzificationMethod.LeftMaximum,
+                  DefuzzificationMethod.RightMaximum };
+
     /// <summary>Acoes de controlador disponiveis no ComboBox.</summary>
     public ControlAction[] Actions => new[] { ControlAction.Direta, ControlAction.Reversa };
 
@@ -97,8 +157,19 @@ public class FuzzyPlcViewModel : INotifyPropertyChanged
 
     public void OnMotorChanged()
     {
+        // v5.2 (Etapa 0.2): PidFuzzy so aceita 4 estrategias - coercao na UI
+        // espelhando o engine (handoff §3.4), em vez de o usuario descobrir no log.
+        if (Project.SelectedMotor == TesterMotor.PidFuzzy &&
+            Array.IndexOf(StrategiesPidFuzzy, Project.Motor.Strategy) < 0)
+        {
+            Project.Motor.Strategy = CombinationStrategy.GainScheduling;
+            Messages.Add("[AVISO] Estrategia nao suportada por PID+Fuzzy; ajustada para GainScheduling.");
+        }
         OnP(nameof(IsCombination)); OnP(nameof(IsMpcFamily));
         OnP(nameof(IsPidFamily)); OnP(nameof(IsFuzzyPuro)); OnP(nameof(MotorName));
+        // v5.2 (Etapa 3): refresh da CAMADA FUZZY e das estrategias filtradas.
+        OnP(nameof(IsFuzzyLayerVisible)); OnP(nameof(IsMamdani));
+        OnP(nameof(StrategiesForMotor)); OnP(nameof(DefuzzifierOptions));
     }
 
     /// <summary>
@@ -389,6 +460,10 @@ public static class ProjectSerializer
         public double IdealTolPct { get; set; } = 5.0;
         // v5.1.4: limite de ganho das auxiliares (0=auto, >1.0=manual ex. 1.8=>+-80%)
         public double AuxGainLimit { get; set; } = 0.0;
+        // v5.2: camada fuzzy configuravel (strings de enum - resilientes a reordenacao)
+        public string FuzzyType { get; set; } = "Sugeno";
+        public string MfShape { get; set; } = "Triangular";
+        public string Defuzzifier { get; set; } = "Centroid";
 
         public static MotorDto FromMotor(MotorParams m) => new()
         {
@@ -405,7 +480,11 @@ public static class ProjectSerializer
             UseMotorMv = m.UseMotorMv, MvClampEnabled = m.MvClampEnabled,
             MvMin = m.MvMin, MvMax = m.MvMax, IdealTolPct = m.IdealTolPct,
             // v5.1.4
-            AuxGainLimit = m.AuxGainLimit
+            AuxGainLimit = m.AuxGainLimit,
+            // v5.2
+            FuzzyType = m.FuzzyType.ToString(),
+            MfShape = m.MfShape.ToString(),
+            Defuzzifier = m.Defuzzifier.ToString()
         };
 
         public void ToMotor(MotorParams m)
@@ -417,7 +496,8 @@ public static class ProjectSerializer
             m.OutMin = OutMin; m.OutMax = OutMax;
             m.MvBias = MvBias; m.MvOpMin = MvOpMin; m.MvOpMax = MvOpMax;
             if (Enum.TryParse<CombinationStrategy>(Strategy, out var s)) m.Strategy = s;
-            m.FuzzyGain = FuzzyGain; m.NTerms = NTerms;
+            m.FuzzyGain = FuzzyGain;
+            m.NTerms = Math.Clamp(NTerms <= 0 ? 3 : NTerms, 3, 9);   // v5.2: clamp 3-9 (decisao 6.2)
             if (Enum.TryParse<ControlAction>(Action, out var a)) m.Action = a;
             m.ExtendCurve = ExtendCurve;
             m.ScanSec = ScanSec; m.CurveN = CurveN;
@@ -426,6 +506,10 @@ public static class ProjectSerializer
             m.MvMin = MvMin; m.MvMax = MvMax; m.IdealTolPct = IdealTolPct;
             // v5.1.4
             m.AuxGainLimit = AuxGainLimit;
+            // v5.2 (§5.5): campo ausente no .json antigo => defaults, sem breaking change
+            if (Enum.TryParse<InferenceEngineType>(FuzzyType, out var ft)) m.FuzzyType = ft;
+            if (Enum.TryParse<MfShape>(MfShape, out var ms)) m.MfShape = ms;
+            if (Enum.TryParse<DefuzzificationMethod>(Defuzzifier, out var dz)) m.Defuzzifier = dz;
         }
     }
 
